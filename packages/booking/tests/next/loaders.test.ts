@@ -263,6 +263,19 @@ describe('loadManagePage', () => {
       });
     });
 
+    it('offers no names, and says so, when the stylists cannot be read', async () => {
+      const { rt, cachedResources, logger } = furtherRuntime();
+      cachedResources.mockRejectedValueOnce(new Error('down'));
+      expect(await loadManagePage(rt, 'tok')).toMatchObject({
+        kind: 'ready',
+        moveFurther: { maxAdvanceDays: 60, stylists: [] },
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        { err: expect.any(Error) },
+        'Could not read the stylists for the manage page'
+      );
+    });
+
     it('still shows the booking when the policy cannot be read', async () => {
       const { rt, getPolicy, logger } = furtherRuntime();
       getPolicy.mockRejectedValueOnce(new Error('down'));

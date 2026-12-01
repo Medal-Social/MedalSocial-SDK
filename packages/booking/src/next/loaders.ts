@@ -245,7 +245,7 @@ async function manageMoveFurther(rt: BookingRuntime): Promise<ManageMoveFurther 
       rt.logger.warn({ err: error }, 'Could not read the booking policy for the manage page');
       return null;
     }),
-    portalStylists(rt),
+    portalStylists(rt, 'Could not read the stylists for the manage page'),
   ]);
   return { maxAdvanceDays, stylists };
 }
@@ -319,8 +319,15 @@ export async function loadPortalPage(
   };
 }
 
-/** The stylists a child card can name as preferred, in the business's order. */
-async function portalStylists(rt: BookingRuntime): Promise<Array<{ id: string; name: string }>> {
+/**
+ * The stylists a child card can name as preferred (and the manage page's
+ * «anyone» can land on), in the business's order. `failure` is the log line
+ * when they cannot be read.
+ */
+async function portalStylists(
+  rt: BookingRuntime,
+  failure = 'Could not read the stylists for the portal'
+): Promise<Array<{ id: string; name: string }>> {
   try {
     return (await rt.catalogue.cachedResources())
       .map(rt.dto.toBookingResourceDto)
@@ -328,7 +335,7 @@ async function portalStylists(rt: BookingRuntime): Promise<Array<{ id: string; n
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((resource) => ({ id: resource.id, name: stylistDisplayName(resource.name) }));
   } catch (error) {
-    rt.logger.warn({ err: error }, 'Could not read the stylists for the portal');
+    rt.logger.warn({ err: error }, failure);
     return [];
   }
 }
