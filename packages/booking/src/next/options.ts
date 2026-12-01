@@ -189,7 +189,7 @@ export const DEFAULT_PORTAL_MESSAGES: PortalMessages = {
   duplicateChild: 'Dette barnet er allerede lagt inn.',
   invalidChild: 'Sjekk navn, fødselsår og måned.',
   childNotFound: 'Fant ikke barnet. Last siden på nytt og prøv igjen.',
-  invalidPhone: 'Telefonnummeret må ha åtte siffer.',
+  invalidPhone: 'Sjekk nummeret. Et utenlandsk nummer starter med + og landskoden.',
   invalidBirthYear: 'Fødselsåret ser ikke riktig ut.',
 };
 

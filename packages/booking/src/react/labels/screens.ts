@@ -104,7 +104,7 @@ export const SCREEN_LABELS_NB: ScreenLabels = {
   'details.notes.label': 'Beskjed til salongen',
   'details.notes.placeholder': 'For eksempel ønsker eller hensyn vi bør kjenne til',
   'details.optional': '(valgfritt)',
-  'details.phone.error': 'Mobilnummeret ser ikke komplett ut. Sjekk sifrene.',
+  'details.phone.error': 'Sjekk nummeret. Et utenlandsk nummer starter med + og landskoden.',
   'details.phone.label': 'Mobil',
   'details.phone.prefix': '+47',
   'details.required': '(må fylles ut)',
@@ -547,7 +547,8 @@ export const SCREEN_LABELS_EN: ScreenLabels = {
   'details.notes.label': 'Message for the salon',
   'details.notes.placeholder': 'Anything we should know in advance',
   'details.optional': '(optional)',
-  'details.phone.error': 'That number looks incomplete. Please check the digits.',
+  'details.phone.error':
+    'Please check the number. A number from another country starts with + and the country code.',
   'details.phone.label': 'Mobile',
   'details.phone.prefix': '+44',
   'details.required': '(required)',
