@@ -68,9 +68,14 @@ function norwegianDigits(value: string): string {
  * Norwegian number, never guessed at. `+47`/`0047` is not international here —
  * it is the Norwegian rule's to strip. The rest is E.164's shape: 7–15 digits
  * after the prefix, and a country code never starts with 0.
+ *
+ * A `(0)` is the domestic trunk prefix written beside the country code
+ * (`+46 (0)70 123 45 67`, the British and German habit too). It is dropped
+ * before the separators go: kept, it would submit `+460701234567`, which has
+ * the right shape and dials nobody.
  */
 function internationalDigits(value: string): string | null {
-  const match = /^(?:\+|00)(\d+)$/.exec(value.replace(/[\s().-]/g, ''));
+  const match = /^(?:\+|00)(\d+)$/.exec(value.replace(/\(\s*0\s*\)/g, '').replace(/[\s().-]/g, ''));
   if (match === null) return null;
   const digits = match[1] as string;
   if (digits.startsWith('47') || !/^[1-9]\d{6,14}$/.test(digits)) return null;

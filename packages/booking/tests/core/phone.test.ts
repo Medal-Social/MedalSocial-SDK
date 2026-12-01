@@ -30,6 +30,10 @@ describe('phone — the strict Norwegian rule', () => {
     expect(phone.looksValid('0046 70 123 45 67')).toBe(true);
     expect(phone.nationalDigits('+46 70 123 45 67')).toBe('+46701234567');
     expect(phone.nationalDigits('0046 (70) 123-45.67')).toBe('+46701234567');
+    // The trunk `(0)` written beside the country code is not part of the number.
+    expect(phone.nationalDigits('+46 (0)70 123 45 67')).toBe('+46701234567');
+    expect(phone.nationalDigits('+44 (0) 20 7946 0958')).toBe('+442079460958');
+    expect(phone.looksValid('+46 (0)70 123 45 67')).toBe(true);
     expect(phone.looksValid('+1 212 555 0100')).toBe(true);
   });
 
