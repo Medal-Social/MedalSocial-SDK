@@ -128,6 +128,25 @@ describe('POST /api/booking/manage/[token]', () => {
     expect(keys[3]).not.toBe(keys[0]);
   });
 
+  it('moves to another stylist when the page sends one, as a different move', async () => {
+    await post({ action: 'reschedule', startTs: 1_791_453_600_000 });
+    await post({ action: 'reschedule', startTs: 1_791_453_600_000, resourceId: 'res-bo' });
+
+    const [kept, moved] = vi.mocked(rescheduleManage).mock.calls;
+    // No stylist = the call it always was, with the key it always had.
+    expect(kept).toHaveLength(3);
+    expect(moved).toEqual([TOKEN, 1_791_453_600_000, expect.any(String), 'res-bo']);
+    expect(moved[2]).not.toBe(kept[2]);
+  });
+
+  it('refuses a stylist id that is not one, before Medal is asked', async () => {
+    for (const resourceId of [42, '', 'res bo', 'x'.repeat(65)]) {
+      const response = await post({ action: 'reschedule', startTs: 1, resourceId });
+      expect(response.status).toBe(400);
+    }
+    expect(rescheduleManage).not.toHaveBeenCalled();
+  });
+
   /**
    * Medal stores the request identity against the key, so a plaintext token
    * there would write a live credential into a table that outlives the

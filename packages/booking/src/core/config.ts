@@ -223,6 +223,10 @@ export interface BookingConfig {
    *   `policy.freeChangeHours`).
    * - `desktopPanel` — from `lg` up, a sticky «your appointment» panel beside
    *   the step replaces the summary bar.
+   * - `manageMoveFurther` — the manage page's move reaches the whole booking
+   *   window (the policy's `max_advance_days`), a week at a time; offers
+   *   «anyone» beside the booked stylist; and sends a multi-service visit to
+   *   the phone. Needs `moveFurther` from `loadManagePage` on `<ManageBooking>`.
    */
   screens: {
     recap: boolean;
@@ -242,6 +246,7 @@ export interface BookingConfig {
     serviceSearch: boolean;
     bookedHero: boolean;
     desktopPanel: boolean;
+    manageMoveFurther: boolean;
   };
   consent: {
     termsUrl: string | null;
@@ -352,6 +357,7 @@ function defaults(): Omit<BookingConfig, 'timeZone' | 'portal'> & {
       serviceSearch: false,
       bookedHero: false,
       desktopPanel: false,
+      manageMoveFurther: false,
     },
     consent: { termsUrl: null, marketing: null },
     storageNamespace: 'medal',
@@ -567,6 +573,7 @@ const schema = z
       serviceSearch: z.boolean(),
       bookedHero: z.boolean(),
       desktopPanel: z.boolean(),
+      manageMoveFurther: z.boolean(),
     }),
     consent: z.object({
       termsUrl: z.string().min(1).nullable(),

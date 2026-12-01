@@ -1,5 +1,6 @@
 import { MedalApiError } from '@medalsocial/sdk';
 import { NextResponse } from 'next/server';
+import { RESOURCE_ID_SHAPE } from '../../core/dto';
 import { toManageDto } from '../manage-dto';
 import { MedalConfigError } from '../medal';
 import { readBoundedText } from '../request';
@@ -38,6 +39,8 @@ interface ManageRequest {
   action?: unknown;
   reason?: unknown;
   startTs?: unknown;
+  /** The stylist to move to, when the visitor chose «anyone». Absent = the booked one. */
+  resourceId?: unknown;
 }
 
 function invalid(message: string): NextResponse {
@@ -59,10 +62,13 @@ function invalid(message: string): NextResponse {
  * its own idempotency identity and API log. Two visitors cannot collide either,
  * since the token is unique per booking; and a visitor who picks a different
  * hour derives a different key, which is correctly a second move rather than a
- * replay of the first.
+ * replay of the first. So does a different stylist at the same hour; a move
+ * that keeps the booked stylist derives the key it always did.
  */
-async function moveKey(token: string, startTs: number): Promise<string> {
-  return digestOf(`reschedule:${token}:${startTs}`);
+async function moveKey(token: string, startTs: number, resourceId?: string): Promise<string> {
+  return digestOf(
+    resourceId ? `reschedule:${token}:${startTs}:${resourceId}` : `reschedule:${token}:${startTs}`
+  );
 }
 
 /**
@@ -224,12 +230,24 @@ export async function manageRoute(
     if (!Number.isFinite(startTs)) {
       return invalid('startTs must be a timestamp');
     }
+    // Shape-checked here like every other id a visitor can type; whether the
+    // stylist exists, works here and is free is the engine's to answer.
+    const resourceId = body.resourceId;
+    if (
+      resourceId !== undefined &&
+      resourceId !== null &&
+      (typeof resourceId !== 'string' || !RESOURCE_ID_SHAPE.test(resourceId))
+    ) {
+      return invalid('resourceId must be a resource id');
+    }
+    const newResourceId = typeof resourceId === 'string' ? resourceId : undefined;
     const serviceId = serviceIdOf(rt, token);
     try {
       const result = await rt.medal.rescheduleManage(
         token,
         startTs as number,
-        await moveKey(token, startTs as number)
+        await moveKey(token, startTs as number, newResourceId),
+        ...(newResourceId ? [newResourceId] : [])
       );
       await expireAfterWrite(rt, serviceId);
       // The NEW booking's token, relayed so the page can send the visitor to a

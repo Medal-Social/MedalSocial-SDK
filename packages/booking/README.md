@@ -123,6 +123,7 @@ built-in packs carry their words; override them with `labels`.
 | `serviceSearch` | A grown-up's service list gets a search field (`service.search*` labels) |
 | `bookedHero` | The confirmation leads with the day as a large leaf, calendar and directions buttons and until when a change is free (`contact.mapsUrl`, `policy.freeChangeHours`) |
 | `desktopPanel` | From `lg` up, a sticky «your appointment» panel beside the step replaces the summary bar (`panel.*`, `wizard.panel.*` labels) |
+| `manageMoveFurther` | The manage page's move reaches the whole booking window (the policy's `max_advance_days`), a week at a time with «Forrige uke» / «Neste uke»; offers «Hvem som helst» beside the booked stylist, who stays chosen first; and replaces «Endre» for a multi-service visit with «Denne timen har flere behandlinger – ring oss, så flytter vi den.» (`manage.week.*`, `manage.stylist.*`, `manage.multiService` labels; needs `@medalsocial/meda` ^3.19). Pass `loadManagePage`'s `moveFurther` to `<ManageBooking moveFurther>` |
 
 A site moving onto the package keeps its live sessions, drafts and cache
 entries by passing the paths, cookie names and storage namespace it already
@@ -270,6 +271,9 @@ export const { GET, POST, DELETE } = booking.handler;
 - **Pages** call `booking.loadBookingPage({ searchParams })`,
   `booking.loadManagePage(token)` and `booking.loadPortalPage()`; each answers
   a tagged result (`redirect`, `unavailable`, `ready`, …) and the page renders it.
+  With `screens.manageMoveFurther`, the manage page's `ready` result carries
+  `moveFurther` (the booking window and the stylists' names) for
+  `<ManageBooking moveFurther={page.moveFurther}>`; without it, `null`.
 - **Server actions stay in the app.** `booking.portal.actions.*` are plain async
   functions; wrap each in a `'use server'` export and pass it to the components.
 - **Change e-mail on Min side.** `<PortalDashboard emailChange>` adds an

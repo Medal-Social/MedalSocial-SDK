@@ -341,7 +341,12 @@ const BUDGETS = [
     // with the booking): measured 30.59 KB.
     // Raised 30.7 → 30.8 KB for the ad source (`adSource`, checked and sent with
     // the booking, kept beside a released nonce): measured 30.62 KB.
-    gzipBytes: 30.8 * 1024,
+    // Raised 30.8 → 31.5 KB for moving a booking further on the manage page
+    // (`screens.manageMoveFurther`: week paging, «Hvem som helst», the
+    // multi-service sentence, and their nb + en copy). The booking page's
+    // budgets above do not move — the manage page is not on that path.
+    // Measured 31.37 KB.
+    gzipBytes: 31.5 * 1024,
   },
 ];
 
