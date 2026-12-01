@@ -536,6 +536,15 @@ describe('updateProfileAction', () => {
     expect(cache.revalidatePath).toHaveBeenCalledWith('/min-side');
   });
 
+  it('takes a foreign number written with its country code, in one spelling', async () => {
+    loggedIn();
+    vi.mocked(updateMe).mockResolvedValue({ ...PROFILE, phone: '+46701234567' });
+
+    await updateProfileAction({ phone: '0046 70 123 45 67' });
+
+    expect(updateMe).toHaveBeenCalledWith(SESSION, { phone: '+46701234567' });
+  });
+
   it('sends null to clear the phone, for an explicit null and for an emptied field', async () => {
     loggedIn();
     vi.mocked(updateMe).mockResolvedValue({ ...PROFILE, phone: null });

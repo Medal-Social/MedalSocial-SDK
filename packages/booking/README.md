@@ -70,7 +70,7 @@ its own values in.
 | `locale` | `nb-NO` | `Intl` formatting and the built-in label pack (`nb` or `en`) |
 | `currency` | `NOK` | ISO 4217; amounts stay in minor units on the wire |
 | `priceFormat` | `'unit'` | How a price is written: `'unit'` is «699 kr» (or `Intl` for other currencies); `'dash'` is the shop-window «699,-» / «1 860,-», for NOK in a Norwegian locale (any other currency stays `'unit'`). Every price the package writes follows it — the wizard, the manage page, Min side, the calendar file |
-| `phone` | `{ country: 'NO', validate: 'strict' }` | `NO` is the only strict rule set in 0.x |
+| `phone` | `{ country: 'NO', validate: 'strict' }` | `NO` is the only strict rule set in 0.x: eight Norwegian digits, or a foreign number written with its `+`/`00` country code |
 | `paths` | `/bestill`, `/bestill/administrer`, `/min-side`, `/api/booking`, … | The URLs the site serves |
 | `query` / `whoValues` | `kategori`, `tjeneste`, `frisor`, `antall`, `hvem`, … | Deep-link query keys and values |
 | `categories` / `fallbackCategory` | `barn` (child), `annet` (any) | Service groups in display order; unknown Medal categories land on the fallback |
