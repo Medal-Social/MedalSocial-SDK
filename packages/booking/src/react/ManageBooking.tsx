@@ -3,10 +3,18 @@ import {
   type ManagePricing,
   type ManageResult,
   ManageScreen,
+  type ManageStylistChoice,
+  type ManageWeek,
 } from '@medalsocial/meda/booking';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fill, labelText } from '../core/labels';
-import type { BookingManageDto, BookingServiceDto, BookingSlotDto } from '../core/types';
+import type {
+  BookingDayDto,
+  BookingManageDto,
+  BookingServiceDto,
+  BookingSlotDto,
+  ManageMoveFurther,
+} from '../core/types';
 import { UNKNOWN_SERVICE } from '../core/unknown-service';
 import { type BookingOverrides, useBookingKit } from './Provider';
 import { screenLabels } from './screen-labels';
@@ -20,6 +28,9 @@ const DAY_MS = 86_400_000;
  */
 const LOOK_BACK_MS = 2 * DAY_MS;
 const LOOK_AHEAD_MS = 7 * DAY_MS;
+
+/** `screens.manageMoveFurther`: the booking window, a week at a time. */
+const WEEK_DAYS = 7;
 
 const CODES: readonly string[] = [
   'windowPassed',
@@ -65,6 +76,13 @@ export interface ManageBookingProps extends BookingOverrides {
    * = the link stays root-relative, so server and client render the same.
    */
   siteUrl?: string;
+  /**
+   * `loadManagePage`'s `moveFurther`. With `screens.manageMoveFurther` on, the
+   * move pages through the whole booking window a week at a time, offers
+   * «anyone» beside the booked stylist, and sends a multi-service visit to
+   * the phone. Ignored with the switch off.
+   */
+  moveFurther?: ManageMoveFurther | null;
 }
 
 /**
@@ -88,6 +106,7 @@ export function ManageBooking({
   selfManagePath = null,
   bookHref,
   siteUrl,
+  moveFurther = null,
   ...overrides
 }: ManageBookingProps) {
   const { kit, classNames, components } = useBookingKit(overrides);
@@ -98,39 +117,180 @@ export function ManageBooking({
   const post = actionPath ?? `${paths.api}/manage`;
 
   const [slots, setSlots] = useState<BookingSlotDto[] | null>(null);
+  const [openDays, setOpenDays] = useState<BookingDayDto[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   const { serviceId, resourceId, startTs } = booking;
+  const { clock } = kit.format;
+
+  /**
+   * `screens.manageMoveFurther`: the move reaches the whole booking window, a
+   * week at a time, and may go to another stylist. Off, everything below is
+   * the week around the appointment with the booked stylist, as before.
+   */
+  const further = config.screens.manageMoveFurther && moveFurther !== null;
+  const [anyone, setAnyone] = useState(false);
+  /** The week on screen, once the visitor has paged. `null` = the opening week. */
+  const [page, setPage] = useState<{ fromTs: number; toTs: number } | null>(null);
+
+  /**
+   * The pages tile the booking window with no overlap: the opening week starts
+   * on the day two days before the appointment (never before now); «next»
+   * starts where the page ended and «previous» ends where it started, a week
+   * long at most. The window ends `max_advance_days` after today, or
+   * `window.rangeDays` when the policy could not be read — but never before the
+   * booked appointment's own week, so a booking already past it (staff booked it
+   * far out, the policy shrank, or its read failed) still opens on a real week.
+   */
+  const weeks = useMemo(() => {
+    if (!further) return null;
+    const now = Date.now();
+    const horizonDays = moveFurther?.maxAdvanceDays ?? config.window.rangeDays;
+    const horizonEnd = Math.max(
+      clock.dayStart(now, horizonDays + 1),
+      clock.dayStart(startTs, WEEK_DAYS - 2)
+    );
+    const firstFrom = Math.max(now, clock.dayStart(startTs, -2));
+    const first = {
+      fromTs: firstFrom,
+      toTs: Math.min(clock.dayStart(firstFrom, WEEK_DAYS), horizonEnd),
+    };
+    return { now, horizonEnd, first };
+  }, [further, startTs, moveFurther?.maxAdvanceDays, config.window.rangeDays, clock]);
+
+  /** The week on screen; `null` without the further move. */
+  const range = weeks === null ? null : (page ?? weeks.first);
+
+  /** Locked to the booked stylist unless the visitor chose «anyone». */
+  const lockedResource = anyone ? null : resourceId;
+
+  /** Only the latest load may land: a quick «next, next» must not end on the first week's answer. */
+  const latestLoad = useRef(0);
+
   /**
    * The openings, locked to the booked service and stylist — which is what lets
-   * the confirm name the stylist without a second lookup.
+   * the confirm name the stylist without a second lookup. With «anyone», every
+   * stylist's, the booked stylist's first so an hour they have keeps them.
    */
   const loadSlots = useCallback(async () => {
     if (serviceId === null) {
       setFailed(true);
       return;
     }
+    const load = ++latestLoad.current;
     setFailed(false);
+    const { fromTs, toTs } = range ?? {
+      fromTs: Math.max(Date.now(), startTs - LOOK_BACK_MS),
+      toTs: startTs + LOOK_AHEAD_MS,
+    };
     const query = new URLSearchParams({
       service_id: serviceId,
-      from_ts: String(Math.max(Date.now(), startTs - LOOK_BACK_MS)),
-      to_ts: String(startTs + LOOK_AHEAD_MS),
-      ...(resourceId ? { resource_id: resourceId } : {}),
+      from_ts: String(fromTs),
+      to_ts: String(toTs),
+      ...(lockedResource ? { resource_id: lockedResource } : {}),
     });
+    // The opening hours only for a week of the further move: they are what
+    // tells a closed day from a full one on a week the visitor paged to.
+    const schedule =
+      range === null
+        ? Promise.resolve(null)
+        : fetch(`${paths.api}/schedule?${query}`)
+            .then(async (response) =>
+              response.ok
+                ? (((await response.json()) as { days?: BookingDayDto[] }).days ?? null)
+                : null
+            )
+            .catch(() => null);
     try {
       const response = await fetch(`${paths.api}/availability?${query}`);
+      if (load !== latestLoad.current) return;
       if (!response.ok) {
         setFailed(true);
         return;
       }
       const body = (await response.json()) as { slots?: BookingSlotDto[] };
+      const fresh = body.slots ?? [];
+      const days = await schedule;
+      if (load !== latestLoad.current) return;
+      setOpenDays(days);
       // Always a fresh array: the screen hides the one it held when a move lost
       // its slot until a NEW one arrives, and a cached body could hand back the same.
-      setSlots([...(body.slots ?? [])]);
+      setSlots(
+        lockedResource === null && resourceId !== null
+          ? [
+              ...fresh.filter((slot) => slot.resourceId === resourceId),
+              ...fresh.filter((slot) => slot.resourceId !== resourceId),
+            ]
+          : [...fresh]
+      );
     } catch {
-      setFailed(true);
+      if (load === latestLoad.current) setFailed(true);
     }
-  }, [serviceId, resourceId, startTs, paths.api]);
+  }, [serviceId, resourceId, lockedResource, range, startTs, paths.api]);
+
+  /**
+   * A new week or a new stylist choice: drop what is on screen and ask again —
+   * once the change has landed, so the query reads it (the effect below runs
+   * when `loadSlots` is rebuilt from the new week or stylist).
+   */
+  const reloadPending = useRef(false);
+  const reloadWith = useCallback((change: () => void) => {
+    reloadPending.current = true;
+    change();
+    setSlots(null);
+    setOpenDays(null);
+  }, []);
+  useEffect(() => {
+    if (!reloadPending.current) return;
+    reloadPending.current = false;
+    void loadSlots();
+  }, [loadSlots]);
+
+  const week = useMemo<ManageWeek | undefined>(() => {
+    if (weeks === null || range === null) return undefined;
+    const { fromTs, toTs } = range;
+    const previous = {
+      fromTs: Math.max(weeks.now, clock.dayStart(fromTs, -WEEK_DAYS)),
+      toTs: fromTs,
+    };
+    const next = {
+      fromTs: toTs,
+      toTs: Math.min(clock.dayStart(toTs, WEEK_DAYS), weeks.horizonEnd),
+    };
+    return {
+      fromTs,
+      toTs,
+      // Back as far as today, and no further: a past day has nothing to offer.
+      onPrevious:
+        clock.daysBetween(weeks.now, fromTs) > 0 ? () => reloadWith(() => setPage(previous)) : null,
+      onNext: toTs < weeks.horizonEnd ? () => reloadWith(() => setPage(next)) : null,
+    };
+  }, [weeks, range, clock, reloadWith]);
+
+  const days = useMemo(() => {
+    if (range === null) return undefined;
+    const count = clock.daysBetween(range.fromTs, range.toTs - 1) + 1;
+    return Array.from({ length: count }, (_, index) =>
+      index === 0 ? range.fromTs : clock.dayStart(range.fromTs, index)
+    );
+  }, [range, clock]);
+
+  const stylistNames = useMemo(
+    () => new Map((moveFurther?.stylists ?? []).map((stylist) => [stylist.id, stylist.name])),
+    [moveFurther?.stylists]
+  );
+  const stylistChoice = useMemo<ManageStylistChoice | null>(
+    () =>
+      further && resourceId !== null
+        ? {
+            anyone,
+            // meda's ManageScreen only calls this for a different choice.
+            onChange: (next) => reloadWith(() => setAnyone(next)),
+            stylistName: (id) => stylistNames.get(id) ?? null,
+          }
+        : null,
+    [further, resourceId, anyone, reloadWith, stylistNames]
+  );
 
   /** One POST. The screen holds the buttons down for the round trip. */
   const mutate = useCallback(
@@ -164,7 +324,13 @@ export function ManageBooking({
 
   const onReschedule = useCallback(
     async (slot: BookingSlotDto): Promise<ManageResult> => {
-      const result = await mutate({ action: 'reschedule', startTs: slot.startTs });
+      // Another stylist only when the visitor chose «anyone» and the hour is
+      // someone else's; otherwise the body is the one it always was.
+      const toResource =
+        anyone && slot.resourceId !== null && slot.resourceId !== resourceId
+          ? { resourceId: slot.resourceId }
+          : {};
+      const result = await mutate({ action: 'reschedule', startTs: slot.startTs, ...toResource });
       if (!result.ok) return result;
       // The token the visitor arrived with belongs to the row the move
       // cancelled; the new one is minted once and omitted from an idempotent
@@ -176,7 +342,7 @@ export function ManageBooking({
       if (manageHref !== null) window.history.replaceState(null, '', manageHref);
       return { ok: true, manageHref };
     },
-    [mutate, kit.paths]
+    [mutate, kit.paths, anyone, resourceId]
   );
 
   const pricing = useMemo<ManagePricing | null>(
@@ -237,10 +403,14 @@ export function ManageBooking({
       icsHref={icsHref}
       icsFileName={labelText(labels['manage.ics.fileName'])}
       pricing={pricing}
-      reschedule={{ slots, failed }}
+      reschedule={
+        week === undefined ? { slots, failed } : { slots, failed, week, days, openDays: openDays }
+      }
       onRequestSlots={loadSlots}
       onCancel={onCancel}
       onReschedule={onReschedule}
+      stylistChoice={stylistChoice}
+      multiServiceVisit={config.screens.manageMoveFurther && booking.multiServiceVisit}
       classNames={classNames.manage}
       timeClassNames={classNames.time}
       components={{ DayChip: components.DayChip, TimeChip: components.TimeChip }}

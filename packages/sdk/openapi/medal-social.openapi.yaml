@@ -5004,6 +5004,14 @@ components:
           type: boolean
         can_reschedule:
           type: boolean
+        multi_service_visit:
+          description: >-
+            True when the booking is one visit with several services.
+            `can_reschedule` is always false for one (the business moves it
+            whole), so a manage page can say "call us and we will move it"
+            instead of blaming the change window. Absent from engines that
+            predate it; read absent as false.
+          type: boolean
     UpdateBookingInput:
       description: >-
         At least one of `notes` or `internal_notes` is required — the API

@@ -2692,6 +2692,8 @@ export interface components {
       reschedule_window_hours: number | null;
       can_cancel: boolean;
       can_reschedule: boolean;
+      /** @description True when the booking is one visit with several services. `can_reschedule` is always false for one (the business moves it whole), so a manage page can say "call us and we will move it" instead of blaming the change window. Absent from engines that predate it; read absent as false. */
+      multi_service_visit?: boolean;
     };
     /** @description At least one of `notes` or `internal_notes` is required — the API rejects a body carrying neither with a 400. `""` is a meaningful value that clears the field, so the constraint is on presence. */
     UpdateBookingInput:

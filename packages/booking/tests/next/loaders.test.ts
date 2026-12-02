@@ -208,6 +208,87 @@ describe('loadManagePage', () => {
     getManage.mockResolvedValueOnce({ ...SUMMARY, service_id: null });
     expect(await loadManagePage(rt, 'tok')).toMatchObject({ kind: 'ready', service: null });
   });
+
+  it('reads nothing more for the further move unless the site switched it on', async () => {
+    const { rt } = manageRuntime();
+    expect(await loadManagePage(rt, 'tok')).toMatchObject({ kind: 'ready', moveFurther: null });
+  });
+
+  describe('with screens.manageMoveFurther', () => {
+    function furtherRuntime() {
+      const getManage = vi.fn(async (): Promise<unknown> => SUMMARY);
+      const listServices = vi.fn(async (): Promise<unknown[]> => [SERVICE]);
+      const getPolicy = vi.fn(async (): Promise<unknown> => ({ max_advance_days: 60 }));
+      const cachedResources = vi.fn(
+        async (): Promise<unknown[]> => [
+          { id: 'r2', name: 'Ola', photo_url: null, bio: null, service_ids: [], sort_order: 2 },
+          {
+            id: 'r1',
+            name: 'Mia (Demo)',
+            photo_url: null,
+            bio: null,
+            service_ids: [],
+            sort_order: 1,
+          },
+        ]
+      );
+      const logger = testLogger();
+      const rt = testRuntime(
+        {
+          medal: { getManage, listServices, getPolicy } as never,
+          catalogue: { cachedResources } as never,
+        },
+        {
+          logger,
+          config: {
+            ...PARITY_CONFIG,
+            screens: { ...PARITY_CONFIG.screens, manageMoveFurther: true },
+          },
+        }
+      );
+      return { rt, getPolicy, cachedResources, logger };
+    }
+
+    it('hands the page the booking window and the stylists’ names', async () => {
+      const { rt } = furtherRuntime();
+      expect(await loadManagePage(rt, 'tok')).toMatchObject({
+        kind: 'ready',
+        moveFurther: {
+          maxAdvanceDays: 60,
+          stylists: [
+            { id: 'r1', name: 'Mia' },
+            { id: 'r2', name: 'Ola' },
+          ],
+        },
+      });
+    });
+
+    it('offers no names, and says so, when the stylists cannot be read', async () => {
+      const { rt, cachedResources, logger } = furtherRuntime();
+      cachedResources.mockRejectedValueOnce(new Error('down'));
+      expect(await loadManagePage(rt, 'tok')).toMatchObject({
+        kind: 'ready',
+        moveFurther: { maxAdvanceDays: 60, stylists: [] },
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        { err: expect.any(Error) },
+        'Could not read the stylists for the manage page'
+      );
+    });
+
+    it('still shows the booking when the policy cannot be read', async () => {
+      const { rt, getPolicy, logger } = furtherRuntime();
+      getPolicy.mockRejectedValueOnce(new Error('down'));
+      expect(await loadManagePage(rt, 'tok')).toMatchObject({
+        kind: 'ready',
+        moveFurther: { maxAdvanceDays: null },
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        { err: expect.any(Error) },
+        'Could not read the booking policy for the manage page'
+      );
+    });
+  });
 });
 
 const PROFILE = { firstName: 'Kari', family: [] };
