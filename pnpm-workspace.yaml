@@ -11,9 +11,11 @@ overrides:
   # is left alone.
   'sharp@<0.35.5': ^0.35.5 # GHSA-wq5f-xc86-pv6w, GHSA-rgj7-g3m4-5g8c, via miniflare
   'undici@>=7.0.0 <7.30.1': ^7.30.1 # GHSA-rfgv-xxqx-mfg5 and 17 more, via miniflare
+  'ws@>=8.0.0 <8.23.0': ^8.23.0 # GHSA-37g9-w4hg-h9qr, via miniflare
   'source-map-js@<1.2.2': ^1.2.2 # GHSA-68fv-2mgg-jv7q, via vite > postcss
-  'minimatch@>=7.0.0 <11.0.1': ^11.0.1 # GHSA-g3hv-75wg-m249, via typedoc
+  'minimatch@>=7.0.0 <11.0.8': ^11.0.8 # GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75, via typedoc
   'vite@>=8.2.0 <8.2.4': ~8.2.4 # GHSA-587h-7wmj-h5pm, GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw and 4 more, vitest's auto-installed peer
+  'next@>=16.4.0 <16.4.5': 16.4.6 # GHSA-mfr8-8qww-v76h, GHSA-vc7v-qv4w-wrv8, GHSA-7qx7-33qx-rqx2 and 4 more, @medalsocial/ordering's auto-installed peer
 
 # Neither package needs its lifecycle scripts to install correctly, and running
 # them would execute third-party code at install time.

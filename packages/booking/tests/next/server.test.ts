@@ -54,7 +54,9 @@ describe('createBookingRuntime defaults', () => {
     });
     expect(rt.flash.VIPPS_FLASH_COOKIE).toBe('demo_portal_vipps_flash');
     expect(rt.baseUrl()).toBeUndefined();
-    expect(rt.messages.invalidPhone).toBe('Telefonnummeret må ha åtte siffer.');
+    expect(rt.messages.invalidPhone).toBe(
+      'Sjekk nummeret. Et utenlandsk nummer starter med + og landskoden.'
+    );
   });
 
   it('takes the site’s own paths, flash cookie, messages and base URL', () => {
