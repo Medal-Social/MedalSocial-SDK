@@ -49,6 +49,21 @@ describe('phone — the strict Norwegian rule', () => {
     expect(phone.nationalDigits('+46 70 12')).toBe('+467012');
   });
 
+  it('keeps a 0 the visitor typed, unless it is the trunk (0) beside the code', () => {
+    // Inside the number, (0) is a digit: dropping it would book a different phone.
+    expect(phone.nationalDigits('+46 70 (0)123 45 67')).toBe('+467001234567');
+    expect(phone.nationalDigits('0046 (0) 70 123 45 67')).toBe('+46701234567');
+  });
+
+  it('refuses a Norwegian number typed with a stray plus', () => {
+    // Eight digits after the + is a Norwegian number, not a country code and a number.
+    expect(phone.looksValid('40000000')).toBe(true);
+    expect(phone.looksValid('+40000000')).toBe(false);
+    expect(phone.looksValid('+4 00 00 000')).toBe(false);
+    // Nine is the shortest a foreign number gets (Faroe Islands, +298 + six digits).
+    expect(phone.looksValid('+298 123456')).toBe(true);
+  });
+
   it('is loose when the site asks for loose, even in Norway', () => {
     const loose = createPhone({ phone: { country: 'NO', validate: 'loose' } });
     expect(loose.validate).toBe('loose');
