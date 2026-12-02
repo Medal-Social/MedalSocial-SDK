@@ -11,4 +11,4 @@ Move a booking further from the manage page, behind a new opt-in switch `screens
 
 `@medalsocial/sdk`: `ManageSummary` gains the optional `multi_service_visit` (OpenAPI and hand-written types).
 
-Needs `@medalsocial/meda` ^3.19.0 (the `ManageScreen` week, stylist-choice and multi-service props, and the `manage.week.*`, `manage.stylist.*` and `manage.multiService` labels, which the built-in nb/en packs now carry).
+Needs `@medalsocial/meda` ^3.19.1 (the `ManageScreen` week, stylist-choice and multi-service props, and the `manage.week.*`, `manage.stylist.*` and `manage.multiService` labels, which the built-in nb/en packs now carry).
