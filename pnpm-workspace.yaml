@@ -14,6 +14,7 @@ overrides:
   'source-map-js@<1.2.2': ^1.2.2 # GHSA-68fv-2mgg-jv7q, via vite > postcss
   'minimatch@>=7.0.0 <11.0.1': ^11.0.1 # GHSA-g3hv-75wg-m249, via typedoc
   'vite@>=8.2.0 <8.2.4': ~8.2.4 # GHSA-587h-7wmj-h5pm, GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw and 4 more, vitest's auto-installed peer
+  'next@>=16.4.0 <16.4.5': 16.4.6 # GHSA-mfr8-8qww-v76h, GHSA-vc7v-qv4w-wrv8, GHSA-7qx7-33qx-rqx2 and 4 more, @medalsocial/ordering's auto-installed peer
 
 # Neither package needs its lifecycle scripts to install correctly, and running
 # them would execute third-party code at install time.
