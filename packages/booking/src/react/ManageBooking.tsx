@@ -138,13 +138,18 @@ export function ManageBooking({
    * on the day two days before the appointment (never before now); «next»
    * starts where the page ended and «previous» ends where it started, a week
    * long at most. The window ends `max_advance_days` after today, or
-   * `window.rangeDays` when the policy could not be read.
+   * `window.rangeDays` when the policy could not be read — but never before the
+   * booked appointment's own week, so a booking already past it (staff booked it
+   * far out, the policy shrank, or its read failed) still opens on a real week.
    */
   const weeks = useMemo(() => {
     if (!further) return null;
     const now = Date.now();
     const horizonDays = moveFurther?.maxAdvanceDays ?? config.window.rangeDays;
-    const horizonEnd = clock.dayStart(now, horizonDays + 1);
+    const horizonEnd = Math.max(
+      clock.dayStart(now, horizonDays + 1),
+      clock.dayStart(startTs, WEEK_DAYS - 2)
+    );
     const firstFrom = Math.max(now, clock.dayStart(startTs, -2));
     const first = {
       fromTs: firstFrom,
@@ -279,6 +284,7 @@ export function ManageBooking({
       further && resourceId !== null
         ? {
             anyone,
+            // meda's ManageScreen only calls this for a different choice.
             onChange: (next) => reloadWith(() => setAnyone(next)),
             stylistName: (id) => stylistNames.get(id) ?? null,
           }

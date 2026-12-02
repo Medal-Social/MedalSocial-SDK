@@ -345,6 +345,17 @@ describe('ManageBooking — moving further (screens.manageMoveFurther)', () => {
     });
   });
 
+  it('names no stylist for an hour with one the loader could not name', async () => {
+    render(<Further moveFurther={{ ...MOVE_FURTHER, stylists: [] }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Endre tidspunkt' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Hvem som helst' }));
+    await waitFor(() => expect(availabilityCalls()).toHaveLength(2));
+    fireEvent.click(await screen.findByRole('button', { name: /^ons\.? 7/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^14:00$/ }));
+    expect(screen.getByRole('button', { name: 'Bekreft endring' })).toBeInTheDocument();
+    expect(screen.queryByText(/hos Kari/)).toBeNull();
+  });
+
   it('keeps the move to the booked stylist exactly as it was', async () => {
     render(<Further />);
     fireEvent.click(screen.getByRole('button', { name: 'Endre tidspunkt' }));
@@ -394,6 +405,47 @@ describe('ManageBooking — moving further (screens.manageMoveFurther)', () => {
     expect(call.searchParams.get('resource_id')).toBe('res-1');
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/schedule'))).toBe(false);
   });
+
+  it('opens on the appointment’s own week when it lies past the window', async () => {
+    // The policy read failed (rangeDays 7 stands in) and the booking is 30 days out.
+    const startTs = NOW + 30 * 24 * HOUR;
+    render(
+      <Further
+        moveFurther={{ ...MOVE_FURTHER, maxAdvanceDays: null }}
+        booking={booking({ startTs, endTs: startTs + 30 * 60_000 })}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Endre tidspunkt' }));
+    await screen.findByRole('heading', { name: 'Når passer det?' });
+    const [first] = availabilityCalls();
+    const fromTs = Number(first.searchParams.get('from_ts'));
+    const toTs = Number(first.searchParams.get('to_ts'));
+    expect(fromTs).toBeLessThan(startTs);
+    expect(toTs).toBeGreaterThan(startTs);
+    expect(toTs - fromTs).toBeGreaterThanOrEqual(6 * 24 * HOUR);
+  });
+
+  it('keeps the openings when the chosen stylist is tapped again', async () => {
+    render(<Further />);
+    fireEvent.click(screen.getByRole('button', { name: 'Endre tidspunkt' }));
+    const bjarne = await screen.findByRole('button', { name: 'Bjarne' });
+    await screen.findByRole('button', { name: /^ons\.? 7/i });
+    fireEvent.click(bjarne);
+    expect(await screen.findByRole('button', { name: /^ons\.? 7/i })).toBeInTheDocument();
+    expect(availabilityCalls()).toHaveLength(1);
+  });
+
+  it('still shows the openings when the opening hours cannot be fetched', async () => {
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input), 'https://site.example');
+      if (url.pathname.endsWith('/schedule')) throw new TypeError('offline');
+      return jsonOk({ slots: OPENINGS.filter((slot) => slot.resourceId === 'res-1') });
+    });
+    render(<Further />);
+    fireEvent.click(screen.getByRole('button', { name: 'Endre tidspunkt' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^ons\.? 7/i }));
+    expect(await screen.findByRole('button', { name: /^12:00$/ })).toBeInTheDocument();
+  });
 });
 
 describe('ManageBooking — moving further, out of order', () => {
@@ -434,5 +486,72 @@ describe('ManageBooking — moving further, out of order', () => {
     });
     expect(screen.getByRole('button', { name: /^10:00$/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^09:00$/ })).toBeNull();
+  });
+
+  const FURTHER = {
+    ...PARITY_CONFIG,
+    screens: { ...PARITY_CONFIG.screens, manageMoveFurther: true },
+  };
+  /** A Wednesday-morning opening in the third week. */
+  const LATE_SLOT = {
+    slots: [{ startTs: Date.parse('2026-10-21T10:00:00+02:00'), resourceId: 'res-1' }],
+  };
+
+  it('drops an older week whose opening hours, or whose failure, land late', async () => {
+    let releaseSchedule: (value: unknown) => void = () => {};
+    let rejectAvailability: (reason: unknown) => void = () => {};
+    let call = 0;
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = String(input);
+      call += 1;
+      // Opening week: its hours are held back past the next page's load.
+      if (call <= 2) {
+        if (url.includes('/schedule')) {
+          return new Promise((resolve) => {
+            releaseSchedule = resolve;
+          });
+        }
+        return jsonOk({ slots: [] });
+      }
+      // Second week: the openings fail, but only after the third week asked.
+      if (call <= 4) {
+        if (url.includes('/schedule')) return jsonOk({ days: [] });
+        return new Promise((_, reject) => {
+          rejectAvailability = reject;
+        });
+      }
+      return url.includes('/schedule') ? jsonOk({ days: [] }) : jsonOk(LATE_SLOT);
+    });
+    render(<Manage config={FURTHER} moveFurther={{ maxAdvanceDays: 60, stylists: [] }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Endre tidspunkt' }));
+    await waitFor(() => expect(call).toBe(2));
+    fireEvent.click(await screen.findByRole('button', { name: 'Neste uke' }));
+    await waitFor(() => expect(call).toBe(4));
+    fireEvent.click(await screen.findByRole('button', { name: 'Neste uke' }));
+    await waitFor(() => expect(call).toBe(6));
+
+    await act(async () => {
+      releaseSchedule(jsonOk({ days: [] }));
+      rejectAvailability(new TypeError('offline'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(await screen.findByRole('button', { name: /^10:00$/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Vi får ikke hentet ledige tider/)).toBeNull();
+  });
+
+  it('reads a refused or empty opening-hours answer as unknown hours', async () => {
+    let schedules = 0;
+    fetchMock.mockImplementation(async (input: unknown) => {
+      if (!String(input).includes('/schedule')) return jsonOk(LATE_SLOT);
+      schedules += 1;
+      return schedules === 1 ? { ok: false, status: 503, json: async () => ({}) } : jsonOk({});
+    });
+    render(<Manage config={FURTHER} moveFurther={{ maxAdvanceDays: 60, stylists: [] }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Endre tidspunkt' }));
+    await screen.findByRole('heading', { name: 'Når passer det?' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Neste uke' }));
+    await waitFor(() => expect(schedules).toBe(2));
+    expect(await screen.findByRole('heading', { name: 'Når passer det?' })).toBeInTheDocument();
+    expect(screen.queryByText(/Vi får ikke hentet ledige tider/)).toBeNull();
   });
 });

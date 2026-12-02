@@ -84,7 +84,9 @@ const BUDGETS = [
     // with the booking): measured 17.28 KB.
     // Raised 17.4 → 17.5 KB for the ad source (`adSource`, checked and sent with
     // the booking, kept beside a released nonce): measured 17.38 KB.
-    gzipBytes: 17.5 * 1024,
+    // Raised 17.5 → 17.6 KB for `screens.manageMoveFurther` and the manage
+    // page's multi-service flag: measured 17.51 KB.
+    gzipBytes: 17.6 * 1024,
   },
   {
     // What a booking page's browser bundle pulls in: the wizard and its rules.
