@@ -17,7 +17,7 @@ jobs:
       (
         github.actor == 'medal-social-release-bot[bot]' ||
         (
-          (github.actor == 'dependabot[bot]' || github.actor == 'renovate[bot]') &&
+          github.actor == 'renovate[bot]' &&
           github.event.pull_request.user.login == github.actor
         )
       )
@@ -29,7 +29,7 @@ jobs:
           app-id: ${{ secrets.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
-      - name: Approve Dependabot and Renovate pull requests
+      - name: Approve Renovate pull requests
         if: |
           github.actor != 'medal-social-release-bot[bot]' &&
           github.event.pull_request.user.login == github.actor &&
