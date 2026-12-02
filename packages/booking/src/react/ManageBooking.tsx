@@ -210,9 +210,6 @@ export function ManageBooking({
       }
       const body = (await response.json()) as { slots?: BookingSlotDto[] };
       const fresh = body.slots ?? [];
-      const days = await schedule;
-      if (load !== latestLoad.current) return;
-      setOpenDays(days);
       // Always a fresh array: the screen hides the one it held when a move lost
       // its slot until a NEW one arrives, and a cached body could hand back the same.
       setSlots(
@@ -223,6 +220,9 @@ export function ManageBooking({
             ]
           : [...fresh]
       );
+      // The hours follow when they come: a slow schedule must not hold the times back.
+      const days = await schedule;
+      if (load === latestLoad.current) setOpenDays(days);
     } catch {
       if (load === latestLoad.current) setFailed(true);
     }
