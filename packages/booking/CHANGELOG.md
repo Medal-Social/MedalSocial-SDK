@@ -1,5 +1,15 @@
 # @medalsocial/booking
 
+## 0.15.0
+
+### Minor Changes
+
+- [#347](https://github.com/Medal-Social/MedalSocial-SDK/pull/347) [`b3be254`](https://github.com/Medal-Social/MedalSocial-SDK/commit/b3be254961f4758998f4211285a4fdd112e81928) Thanks [@alioftech](https://github.com/alioftech)! - A visitor with a foreign mobile can book. Under the strict Norwegian phone rule, `looksValid` also accepts a number written with its own country code (`+46 70 123 45 67` or `0046 70 123 45 67`: a leading `+` or `00`, a country code other than 47, 7–15 digits that do not start with 0), and `nationalDigits` returns it as `+46701234567`, one spelling for both forms so the contact still deduplicates. Norwegian numbers behave as before: eight digits, a pasted `+47`/`0047` stripped, a bare leading `47` kept. The portal's phone field accepts the same numbers. `details.phone.error` and the portal's default `invalidPhone` no longer claim a digit is missing; they say a foreign number starts with `+` and the country code.
+
+### Patch Changes
+
+- [#347](https://github.com/Medal-Social/MedalSocial-SDK/pull/347) [`b3be254`](https://github.com/Medal-Social/MedalSocial-SDK/commit/b3be254961f4758998f4211285a4fdd112e81928) Thanks [@alioftech](https://github.com/alioftech)! - The optional `@medalsocial/meda` peer now asks for `^3.18.0` (was `^3.17.0`), raised by the weekly dependency update. Nothing in the booking screens needs 3.18 yet; update meda alongside booking to avoid a peer warning.
+
 ## 0.14.0
 
 ### Minor Changes
