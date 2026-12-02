@@ -241,6 +241,11 @@ export async function manageRoute(
       return invalid('resourceId must be a resource id');
     }
     const newResourceId = typeof resourceId === 'string' ? resourceId : undefined;
+    // Another stylist only where the site offers it: with the switch off the
+    // move keeps the booked stylist, whatever a hand-written request sends.
+    if (newResourceId !== undefined && !rt.config.screens.manageMoveFurther) {
+      return invalid('resourceId is not accepted');
+    }
     const serviceId = serviceIdOf(rt, token);
     try {
       const result = await rt.medal.rescheduleManage(
