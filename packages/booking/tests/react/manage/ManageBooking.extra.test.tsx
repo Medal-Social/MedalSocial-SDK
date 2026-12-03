@@ -435,6 +435,18 @@ describe('ManageBooking — moving further (screens.manageMoveFurther)', () => {
     expect(availabilityCalls()).toHaveLength(1);
   });
 
+  it('shows the openings while the opening hours are still on their way', async () => {
+    fetchMock.mockImplementation(async (input: unknown) => {
+      const url = new URL(String(input), 'https://site.example');
+      if (url.pathname.endsWith('/schedule')) return new Promise(() => {});
+      return jsonOk({ slots: OPENINGS.filter((slot) => slot.resourceId === 'res-1') });
+    });
+    render(<Further />);
+    fireEvent.click(screen.getByRole('button', { name: 'Endre tidspunkt' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^ons\.? 7/i }));
+    expect(await screen.findByRole('button', { name: /^12:00$/ })).toBeInTheDocument();
+  });
+
   it('still shows the openings when the opening hours cannot be fetched', async () => {
     fetchMock.mockImplementation(async (input: unknown) => {
       const url = new URL(String(input), 'https://site.example');
