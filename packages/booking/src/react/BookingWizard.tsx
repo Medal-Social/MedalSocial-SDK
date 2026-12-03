@@ -29,6 +29,7 @@ import {
 } from '@medalsocial/meda/booking';
 import { ArrowLeft } from 'lucide-react';
 import {
+  type ComponentProps,
   type ReactNode,
   Suspense,
   useEffect,
@@ -39,6 +40,7 @@ import {
 } from 'react';
 import { fill, fillParts, labelText } from '../core/labels';
 import { SELF_KEY, type WizardPerson, type WizardState, type WizardStep } from '../core/machine';
+import type { RestoreTarget } from '../core/restore-gate';
 import type { BookingServiceDto } from '../core/types';
 import { visitServicesOf } from '../core/visit';
 import type { PortalActions } from './actions';
@@ -349,7 +351,15 @@ function BookingWizardShell(props: BookingWizardProps) {
   if (movedNow && !stepsMovedOnce) setStepsMovedOnce(true);
   const stepsMoved = stepsMovedOnce || movedNow;
 
-  const restoreSkeleton = <RestoreSkeleton text={labelText(labels['wizard.restoring'])} />;
+  /** The skeleton of the screen a restore lands on (see `RestoreTarget`). */
+  const restoreSkeleton = (target: RestoreTarget) => (
+    <RestoreSkeleton
+      target={target}
+      kit={kit}
+      days={booking.slots.days.length}
+      text={labelText(labels['wizard.restoring'])}
+    />
+  );
   /**
    * The root both screens share: the scroll target, and the element the
    * inline restore gate marks. The script and the hidden skeleton exist only
@@ -375,11 +385,22 @@ function BookingWizardShell(props: BookingWizardProps) {
               ),
             }}
           />
-          <div className="hidden group-data-[restoring]:block">{restoreSkeleton}</div>
+          {/* The server cannot see this tab's storage, so it ships each
+              screen's skeleton, hidden; the inline script names the one to
+              show (`data-restoring="<target>"`), so the skeleton has the shape
+              of the screen that will replace it. */}
+          <div className="hidden group-data-[restoring=confirmation]:block">
+            {restoreSkeleton('confirmation')}
+          </div>
+          <div className="hidden group-data-[restoring=details]:block">
+            {restoreSkeleton('details')}
+          </div>
+          <div className="hidden group-data-[restoring=when]:block">{restoreSkeleton('when')}</div>
         </>
       )}
-      {restore.restoring && restore.hydrated ? (
-        restoreSkeleton
+      {/* `target` is set whenever `restoring` is: it is what made it so. */}
+      {restore.restoring && restore.hydrated && restore.target ? (
+        restoreSkeleton(restore.target)
       ) : (
         <div className="group-data-[restoring]:hidden">{content}</div>
       )}
@@ -433,20 +454,28 @@ function BookingWizardShell(props: BookingWizardProps) {
           onGo={(step) => booking.dispatch({ type: 'goToStep', step })}
         />
 
-        {/* The machine's error, on the steps that have nowhere else to put it. */}
+        {/* The machine's error, on the steps that have nowhere else to put it.
+            Over the page, not in its flow: it arrives after a tap, and above
+            the step it would push the step down under the finger. Clear of
+            the sticky summary bar, where the «just taken» toast also sits. */}
         {state.error !== null &&
           state.step !== 'details' &&
           state.step !== 'when' &&
           !multiSelect && (
-            <p
-              role="alert"
-              className={
-                resolved.classNames.wizard?.alert ??
-                'rounded-lg border border-destructive/40 bg-destructive/10 px-5 py-3 text-sm'
-              }
+            <div
+              data-testid="wizard-alert"
+              className="fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-lg bg-background shadow-lg"
             >
-              {wizardErrorText(labels, state.error, kit.config.party.maxServicesPerPerson)}
-            </p>
+              <p
+                role="alert"
+                className={
+                  resolved.classNames.wizard?.alert ??
+                  'rounded-lg border border-destructive/40 bg-destructive/10 px-5 py-3 text-sm'
+                }
+              >
+                {wizardErrorText(labels, state.error, kit.config.party.maxServicesPerPerson)}
+              </p>
+            </div>
           )}
 
         {/* What is being booked, first: above the login offer and the form. */}
@@ -796,14 +825,7 @@ function WhenStep({ booking, resolved }: StepProps) {
           <SlotsUnavailable kit={kit} onRetry={booking.refresh} />
         ) : (
           // The step's own shape, so nothing below it moves when it fills in.
-          <TimeScreenSkeleton
-            labels={screenLabels(labels)}
-            days={slots.days.length}
-            monthView
-            surchargeRow={items.some((item) =>
-              visitServicesOf(item).some((service) => service.weekendSurchargePct > 0)
-            )}
-          />
+          <TimeScreenSkeleton {...timeSkeletonProps(kit, items, party, slots.days.length)} />
         )}
       </div>
       {slots.ready && slots.failed ? (
@@ -1045,33 +1067,170 @@ function LoginRow({
   );
 }
 
-/** The neutral shell the restore gate shows, the header's and a step's shape. */
-function RestoreSkeleton({ text }: { text: string }) {
+/**
+ * The props the time step's skeleton needs to draw the step's own boxes: the
+ * same `soonest`, `dayFullness` and `layout` the step gets (see `WhenStep`), a
+ * group per daypart, and the weekend row when the basket pays a surcharge.
+ *
+ * `soonest`, `dayFullness`, `layout` and `dayparts` are drawn by meda's
+ * `TimeScreenSkeleton` from 3.20.0; an older meda ignores them and draws its
+ * stacked chip row, as before. They are typed here rather than through
+ * meda's props so this builds against either.
+ */
+function timeSkeletonProps(
+  kit: BookingKit,
+  items: WizardState['items'],
+  party: boolean,
+  days: number
+): ComponentProps<typeof TimeScreenSkeleton> & TimeSkeletonShape {
+  const { screens } = kit.config;
+  return {
+    labels: screenLabels(kit.labels),
+    days,
+    monthView: true,
+    surchargeRow: items.some((item) =>
+      visitServicesOf(item).some((service) => service.weekendSurchargePct > 0)
+    ),
+    // As `WhenStep` passes it: never for a family, which gets no «free soon» row.
+    soonest: screens.soonest && !party ? { resolveStylist: noStylistYet } : undefined,
+    dayFullness: screens.dayFullness,
+    layout: screens.wideLayouts ? 'adaptive' : 'stack',
+    dayparts: kit.dayparts.length,
+  };
+}
+
+/** The shape props of meda ≥ 3.20's `TimeScreenSkeleton` (see `timeSkeletonProps`). */
+interface TimeSkeletonShape {
+  soonest?: { resolveStylist?: (resourceId: string) => null };
+  dayFullness?: boolean;
+  layout?: 'stack' | 'adaptive';
+  dayparts?: number;
+}
+
+/** Holds the stylist line on a skeleton «free soon» card; nobody is named before the openings land. */
+const noStylistYet = (): null => null;
+
+/** A grey bar of the given box classes. */
+function Bar({ className }: { className: string }) {
+  return <span className={`block animate-pulse rounded bg-muted ${className}`} />;
+}
+
+/** The wizard header's shape: the back button's room, the title and progress, the step bar. */
+function HeaderSkeleton() {
   return (
-    <div data-testid="restore-skeleton">
-      {/* Outside the busy subtree: assistive tech may hold back what is inside it. */}
-      <LiveStatus text={text} />
-      <div aria-busy="true" className="space-y-8">
-        <div aria-hidden="true" className="space-y-3">
-          <div className="flex items-center gap-3">
-            <span className="size-9 shrink-0 animate-pulse rounded-full bg-muted" />
-            <span className="flex flex-col gap-1.5">
-              <span className="h-4 w-24 animate-pulse rounded bg-muted" />
-              <span className="h-3 w-36 animate-pulse rounded bg-muted" />
-            </span>
-          </div>
-          <span className="block h-1.5 w-full animate-pulse rounded-full bg-muted" />
+    <div aria-hidden="true" className="space-y-3">
+      <div className="flex items-center gap-3">
+        <span className="size-9 shrink-0 animate-pulse rounded-full bg-muted" />
+        <span className="flex flex-col gap-1.5">
+          <span className="h-4 w-24 animate-pulse rounded bg-muted" />
+          <span className="h-3 w-36 animate-pulse rounded bg-muted" />
+        </span>
+      </div>
+      <span className="block h-1.5 w-full animate-pulse rounded-full bg-muted" />
+    </div>
+  );
+}
+
+/** A labelled input: the label's line, the 48 px box, and `slot` lines kept for its error. */
+function FieldSkeleton({ box = 'h-12', slot = 0 }: { box?: string; slot?: number }) {
+  return (
+    <div className="grid gap-2">
+      <Bar className="h-3.5 w-28" />
+      <Bar className={box} />
+      {slot > 0 && <span className="block" style={{ minHeight: `${slot * 1.25}rem` }} />}
+    </div>
+  );
+}
+
+/**
+ * What the restore gate shows while a refreshed tab gets its booking back:
+ * the shape of the screen it will land on (`target`), so that screen replaces
+ * it without everything under it moving.
+ */
+function RestoreSkeleton({
+  target,
+  kit,
+  days,
+  text,
+}: {
+  target: RestoreTarget;
+  kit: BookingKit;
+  days: number;
+  text: string;
+}) {
+  let screen: ReactNode;
+  if (target === 'confirmation') {
+    // No wizard header over a confirmation.
+    screen = kit.config.screens.bookedHero ? (
+      <div aria-hidden="true" className="space-y-5">
+        <div className="flex flex-col items-center gap-3 pt-2">
+          <Bar className="h-[7.5rem] w-28 rounded-xl" />
+          <Bar className="h-8 w-56 md:h-9" />
+          <Bar className="h-4 w-40" />
         </div>
+        <Bar className="h-40 rounded-lg" />
+        <div className="grid grid-cols-2 gap-2">
+          <Bar className="h-[54px] rounded-lg" />
+          <Bar className="h-[54px] rounded-lg" />
+        </div>
+      </div>
+    ) : (
+      <div aria-hidden="true" className="space-y-6">
+        <Bar className="h-8 w-64 md:h-9" />
+        <Bar className="h-32 rounded-lg" />
+        <Bar className="h-5 w-48" />
+        <div className="flex flex-wrap gap-4">
+          <Bar className="h-5 w-32" />
+          <Bar className="h-5 w-32" />
+        </div>
+      </div>
+    );
+  } else if (target === 'details') {
+    // The details form, field by field, with the room meda keeps for the
+    // phone's two-line error.
+    screen = (
+      <div className="space-y-8">
+        <HeaderSkeleton />
         <div aria-hidden="true" className="space-y-6">
-          <span className="block h-8 w-56 animate-pulse rounded bg-muted md:h-9" />
-          <div className="space-y-2">
-            {Array.from({ length: 4 }, (_, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: four identical placeholders.
-              <span key={index} className="block h-24 animate-pulse rounded-lg bg-muted" />
+          <Bar className="h-8 w-56 md:h-9" />
+          <FieldSkeleton slot={2} />
+          <FieldSkeleton />
+          {/* The e-mail: its help line and the line kept for its error. */}
+          <FieldSkeleton slot={2} />
+          <FieldSkeleton box="h-[6.5rem]" />
+          <div className="flex items-center gap-2">
+            <Bar className="size-4" />
+            <Bar className="h-4 w-56" />
+          </div>
+          <Bar className="h-[54px] w-full rounded-[4px]" />
+        </div>
+      </div>
+    );
+  } else {
+    // `when`: the stylist row, then the time step's own skeleton, as `WhenStep` draws them.
+    screen = (
+      <div className="space-y-8">
+        <HeaderSkeleton />
+        <div aria-hidden="true" className="space-y-6">
+          <Bar className="h-8 w-56 md:h-9" />
+          <div className="flex gap-3 overflow-hidden">
+            {['a', 'b', 'c', 'd'].map((key) => (
+              <span
+                key={key}
+                className="block h-32 w-24 shrink-0 animate-pulse rounded-lg bg-muted"
+              />
             ))}
           </div>
         </div>
+        <TimeScreenSkeleton {...timeSkeletonProps(kit, [], false, days)} />
       </div>
+    );
+  }
+  return (
+    <div data-testid="restore-skeleton" data-restore-target={target}>
+      {/* Outside the busy subtree: assistive tech may hold back what is inside it. */}
+      <LiveStatus text={text} />
+      <div aria-busy="true">{screen}</div>
     </div>
   );
 }

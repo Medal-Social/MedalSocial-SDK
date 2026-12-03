@@ -141,6 +141,40 @@ describe('Checkout', () => {
     );
   });
 
+  it('keeps a line for every field error, so a refused submit moves nothing below it', async () => {
+    const { user, container } = checkout();
+    const slots = () => [...container.querySelectorAll('[data-error-slot]')];
+    const before = slots();
+    expect(before.map((slot) => slot.getAttribute('data-error-slot'))).toEqual(
+      expect.arrayContaining(['name', 'phone', 'email', 'allergy_note'])
+    );
+    for (const slot of before) {
+      expect(slot).toHaveClass('min-h-5', 'text-sm');
+      expect(slot).toBeEmptyDOMElement();
+    }
+    // Empty, a line describes nothing.
+    expect(screen.getByLabelText('Navn')).not.toHaveAttribute('aria-describedby');
+
+    await user.click(screen.getByRole('button', { name: /Betal med Vipps/ }));
+    // The same elements, in the same places: the errors filled their lines.
+    expect(slots()).toEqual(before);
+    const name = container.querySelector('[data-error-slot="name"]');
+    expect(name).toHaveTextContent('Skriv navnet ditt.');
+    expect(name).toHaveClass('min-h-5');
+  });
+
+  it('says a refusal under the submit button, where it pushes nothing the guest is tapping', async () => {
+    const { user, onPlace } = checkout();
+    onPlace.mockResolvedValueOnce({ ok: false, error: { code: 'CLOSED', message: 'Closed.' } });
+    await fillDetails(user);
+    const button = screen.getByRole('button', { name: /Betal med Vipps/ });
+    await user.click(button);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/Restauranten tar ikke imot bestillinger nå/);
+    expect(button.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(alert.previousElementSibling).toBe(button);
+  });
+
   it('error code mapped to copy', async () => {
     const { user, onPlace, onRefused, onPlaced } = checkout({
       location: location({

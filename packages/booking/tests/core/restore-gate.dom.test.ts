@@ -3,6 +3,7 @@ import {
   createRestoreGate,
   RESTORE_FALLBACK_MS,
   restorePendingInStorage,
+  restoreTargetInStorage,
 } from '../../src/core/restore-gate';
 import { PARITY_CONFIG } from '../support/parity-config';
 
@@ -14,9 +15,9 @@ const { restoreGateScript } = createRestoreGate(PARITY_CONFIG.storageNamespace);
  * way the browser gets it — and asked both ways: a copy that leaned on an
  * import would throw, or answer wrongly, on at least one side.
  */
-const detached = new Function(`return (${restorePendingInStorage.toString()})`)() as (
-  ...args: Parameters<typeof restorePendingInStorage>
-) => boolean;
+const detached = new Function(`return (${restoreTargetInStorage.toString()})`)() as (
+  ...args: Parameters<typeof restoreTargetInStorage>
+) => ReturnType<typeof restoreTargetInStorage>;
 
 const ATTEMPT = 'test:attempt';
 const DRAFT = 'test:draft';
@@ -24,7 +25,12 @@ const TTL = 60_000;
 const MAX_AGE = 30_000;
 const NOW = 1_000_000;
 
+/** Whether there is anything to restore, from the detached copy. */
 function ask(prefilled = false, resuming = false) {
+  return detached(ATTEMPT, TTL, DRAFT, MAX_AGE, prefilled, resuming) !== null;
+}
+/** The screen it would restore, from the detached copy. */
+function target(prefilled = false, resuming = false) {
   return detached(ATTEMPT, TTL, DRAFT, MAX_AGE, prefilled, resuming);
 }
 
@@ -38,7 +44,7 @@ afterEach(() => {
   Date.now = realNow;
 });
 
-describe('restorePendingInStorage, detached from its module', () => {
+describe('restoreTargetInStorage, detached from its module', () => {
   it('says no for an empty tab', () => {
     expect(ask()).toBe(false);
     expect(ask(false, true)).toBe(false);
@@ -90,6 +96,27 @@ describe('restorePendingInStorage, detached from its module', () => {
     expect(ask(false, true)).toBe(false);
   });
 
+  it('names the screen it will land on, so the skeleton can take its shape', () => {
+    expect(target()).toBeNull();
+    window.sessionStorage.setItem(DRAFT, JSON.stringify({ savedAt: NOW - 1000, items: [{}] }));
+    expect(target(false, true)).toBe('when');
+    window.sessionStorage.setItem(
+      DRAFT,
+      JSON.stringify({ savedAt: NOW - 1000, items: [{}], startTs: NOW + 86_400_000 })
+    );
+    expect(target(false, true)).toBe('details');
+    window.sessionStorage.setItem(ATTEMPT, JSON.stringify({ nonce: 'n', at: NOW, confirmed: {} }));
+    expect(target(false, true)).toBe('confirmation');
+    window.sessionStorage.setItem(ATTEMPT, JSON.stringify({ nonce: 'n', at: NOW, pending: {} }));
+    expect(target(true, true)).toBe('confirmation');
+  });
+
+  it('agrees with restorePendingInStorage, which says whether there is anything at all', () => {
+    expect(restorePendingInStorage(ATTEMPT, TTL, DRAFT, MAX_AGE, false, true)).toBe(false);
+    window.sessionStorage.setItem(DRAFT, JSON.stringify({ savedAt: NOW - 1000, items: [{}] }));
+    expect(restorePendingInStorage(ATTEMPT, TTL, DRAFT, MAX_AGE, false, true)).toBe(true);
+  });
+
   it('reads garbage in storage as nothing to restore', () => {
     window.sessionStorage.setItem(ATTEMPT, '{not json');
     window.sessionStorage.setItem(DRAFT, '"a string"');
@@ -112,7 +139,8 @@ describe('restoreGateScript', () => {
       JSON.stringify({ nonce: 'n', at: NOW, confirmed: {} })
     );
     expect(run()).toBe(true);
-    expect(root).toHaveAttribute('data-restoring');
+    // Named by the screen it restores, so CSS shows that screen's skeleton.
+    expect(root).toHaveAttribute('data-restoring', 'confirmation');
     root.remove();
   });
 });

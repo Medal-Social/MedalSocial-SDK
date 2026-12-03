@@ -558,12 +558,23 @@ export function Checkout({
     return ids.length > 0 ? ids.join(' ') : undefined;
   }
 
+  /**
+   * A field's error line, drawn whether or not there is an error: a refused
+   * submit (or the server's refusal of one field) fills the line kept for it
+   * instead of inserting one, so the fields below and the submit button the
+   * guest just tapped stay where they are. Empty, it describes nothing
+   * (`described` points at it only while it holds an error).
+   */
   function errorText(field: keyof FieldErrors) {
-    return errors[field] ? (
-      <p id={`${id}-${field}-error`} className="text-sm font-medium text-destructive">
-        {errors[field]}
+    return (
+      <p
+        id={`${id}-${field}-error`}
+        data-error-slot={field}
+        className="min-h-5 text-sm font-medium text-destructive"
+      >
+        {errors[field] ?? ''}
       </p>
-    ) : null;
+    );
   }
 
   const input =
@@ -956,14 +967,6 @@ export function Checkout({
       </fieldset>
 
       <div className="flex flex-col gap-2">
-        <p
-          ref={failureRef}
-          tabIndex={-1}
-          role="alert"
-          className="font-medium text-destructive outline-none empty:hidden"
-        >
-          {message ?? ''}
-        </p>
         <button
           type="submit"
           disabled={closed || empty || method === undefined || (isDelivery && usable === null)}
@@ -977,6 +980,17 @@ export function Checkout({
               ? labels.deliveryQuoting
               : fill(method === 'vipps' ? labels.payWithVipps : labels.placeOrder, { price })}
         </button>
+        {/* Under the button, not above it: a refusal arrives after the tap, and
+            above the button it would push the button down under the finger.
+            Here it moves nothing the guest is reaching for. */}
+        <p
+          ref={failureRef}
+          tabIndex={-1}
+          role="alert"
+          className="font-medium text-destructive outline-none empty:hidden"
+        >
+          {message ?? ''}
+        </p>
       </div>
     </form>
   );

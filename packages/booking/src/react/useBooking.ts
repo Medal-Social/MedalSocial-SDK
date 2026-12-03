@@ -47,6 +47,7 @@ import {
 import { firstOpeningPerResource } from '../core/next-available';
 import { type PartySlot, type SlotsByService, slotKeysFor } from '../core/party-slots';
 import { stripVippsReturn, vippsConfirmFrom } from '../core/portal/vipps-return';
+import type { RestoreTarget } from '../core/restore-gate';
 import type {
   BookingDayDto,
   BookingFamilyMember,
@@ -628,18 +629,21 @@ export function useBooking(options: UseBookingOptions) {
     () => true,
     () => false
   );
-  const [restoreExpected] = useState(
+  // The screen a restore will land on, so the skeleton held up meanwhile has its shape.
+  const [restoreTarget] = useState<RestoreTarget | null>(
     () =>
-      typeof window !== 'undefined' &&
-      kit.restoreGate.restorePendingInStorage(
-        kit.attempts.ATTEMPT_STORAGE_KEY,
-        ATTEMPT_TTL_MS,
-        kit.drafts.DRAFT_STORAGE_KEY,
-        DRAFT_MAX_AGE_MS,
-        linked,
-        resuming
-      )
+      (typeof window !== 'undefined' &&
+        kit.restoreGate.restoreTargetInStorage(
+          kit.attempts.ATTEMPT_STORAGE_KEY,
+          ATTEMPT_TTL_MS,
+          kit.drafts.DRAFT_STORAGE_KEY,
+          DRAFT_MAX_AGE_MS,
+          linked,
+          resuming
+        )) ||
+      null
   );
+  const restoreExpected = restoreTarget !== null;
   const [restoreSettled, setRestoreSettled] = useState(false);
   const restoring = restoreExpected && !restoreSettled;
   const [state, dispatch] = useReducer(wizard.reduce, prefill, (initial) =>
@@ -2424,7 +2428,7 @@ export function useBooking(options: UseBookingOptions) {
     refresh,
     /** The recent reads that failed, oldest first (`onEvent`'s `read_error`). */
     readErrors,
-    restore: { hydrated, restoring, linked, resuming },
+    restore: { hydrated, restoring, target: restoreTarget, linked, resuming },
   };
 }
 

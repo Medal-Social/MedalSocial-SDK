@@ -2,9 +2,21 @@ import { ATTEMPT_TTL_MS, attemptStorageKey } from './attempt-store';
 import { DRAFT_MAX_AGE_MS, draftStorageKey } from './draft-store';
 
 /**
- * Whether this tab's storage holds something the booking wizard's mount effect
- * will restore — a confirmation, a submission still owed an answer, or (behind
- * `?resume=1`) a Vipps draft — read WITHOUT consuming or minting anything.
+ * The screen the booking wizard's mount effect is about to restore:
+ * - `confirmation` — a remembered confirmation, or a submission still owed an
+ *   answer (its replay lands on the confirmation when the booking went through);
+ * - `details` — a Vipps draft (behind `?resume=1`) that had a time picked;
+ * - `when` — a Vipps draft without one;
+ * - `null` — nothing to restore.
+ */
+export type RestoreTarget = 'confirmation' | 'details' | 'when';
+
+/**
+ * What this tab's storage holds for the booking wizard's mount effect to
+ * restore — a confirmation, a submission still owed an answer, or (behind
+ * `?resume=1`) a Vipps draft — read WITHOUT consuming or minting anything, as
+ * the screen it will land on (`RestoreTarget`), so the skeleton held up in
+ * the meantime can have that screen's shape.
  *
  * It mirrors the mount effect's own order and rules (the attempt TTL, the
  * draft's 30-minute window and its future-stamp refusal, a link — «Bestill
@@ -18,14 +30,14 @@ import { DRAFT_MAX_AGE_MS, draftStorageKey } from './draft-store';
  * throws (a stray module reference) surfaces in the tests instead of
  * silently reading as «nothing to restore».
  */
-export function restorePendingInStorage(
+export function restoreTargetInStorage(
   attemptKey: string,
   attemptTtlMs: number,
   draftKey: string,
   draftMaxAgeMs: number,
   prefilled: boolean,
   resuming: boolean
-): boolean {
+): RestoreTarget | null {
   const read = (key: string): Record<string, unknown> | null => {
     try {
       const value = JSON.parse(window.sessionStorage.getItem(key) || 'null');
@@ -41,15 +53,40 @@ export function restorePendingInStorage(
     typeof attempt.nonce === 'string' &&
     typeof attempt.at === 'number' &&
     now - attempt.at <= attemptTtlMs;
-  if (live && attempt.pending !== undefined) return true;
+  if (live && attempt.pending !== undefined) return 'confirmation';
   // A link outranks a stored confirmation — the mount effect forgets it and
   // carries on — so only an unlinked visit is about to show one.
-  if (live && attempt.confirmed !== undefined && !prefilled) return true;
-  if (!resuming) return false;
+  if (live && attempt.confirmed !== undefined && !prefilled) return 'confirmation';
+  if (!resuming) return null;
   const draft = read(draftKey);
-  if (draft === null || typeof draft.savedAt !== 'number') return false;
+  if (draft === null || typeof draft.savedAt !== 'number') return null;
   const age = now - draft.savedAt;
-  return age >= 0 && age <= draftMaxAgeMs && Array.isArray(draft.items) && draft.items.length > 0;
+  if (age < 0 || age > draftMaxAgeMs || !Array.isArray(draft.items) || draft.items.length === 0) {
+    return null;
+  }
+  // A draft with its time comes back on the details step; without, on the times.
+  return typeof draft.startTs === 'number' ? 'details' : 'when';
+}
+
+/** Whether there is anything to restore at all (`restoreTargetInStorage` is not `null`). */
+export function restorePendingInStorage(
+  attemptKey: string,
+  attemptTtlMs: number,
+  draftKey: string,
+  draftMaxAgeMs: number,
+  prefilled: boolean,
+  resuming: boolean
+): boolean {
+  return (
+    restoreTargetInStorage(
+      attemptKey,
+      attemptTtlMs,
+      draftKey,
+      draftMaxAgeMs,
+      prefilled,
+      resuming
+    ) !== null
+  );
 }
 
 /**
@@ -57,8 +94,9 @@ export function restorePendingInStorage(
  *
  * The server cannot see this tab's storage, so it always renders step 1 — and
  * hydration must match it. This runs while the HTML is parsed, before first
- * paint, and marks the wizard root `data-restoring` when there is something to
- * restore; CSS then hides step 1 behind the skeleton until React takes over.
+ * paint, and marks the wizard root `data-restoring="<target>"` when there is
+ * something to restore; CSS then hides step 1 behind that screen's skeleton
+ * until React takes over.
  * If React never takes over, a timer lifts the mark after
  * `RESTORE_FALLBACK_MS`. The expression evaluates to the check's answer, which is what lets a test
  * tell «nothing to restore» from «the script broke».
@@ -106,11 +144,12 @@ function restoreGateScript(
   // The fallback: if React has not taken the root over (`data-hydrated`)
   // within RESTORE_FALLBACK_MS — a script error, a stalled bundle — step 1 is
   // shown again rather than a skeleton for ever.
-  return `(function(){var on=(${restorePendingInStorage.toString()})(${args.join(',')});if(on){var r=document.getElementById(${id});if(r){r.setAttribute('data-restoring','');setTimeout(function(){var n=document.getElementById(${id});if(n&&!n.hasAttribute('data-hydrated'))n.removeAttribute('data-restoring')},${RESTORE_FALLBACK_MS})}}return on})()`;
+  return `(function(){var t=(${restoreTargetInStorage.toString()})(${args.join(',')});var on=t!==null;if(on){var r=document.getElementById(${id});if(r){r.setAttribute('data-restoring',t);setTimeout(function(){var n=document.getElementById(${id});if(n&&!n.hasAttribute('data-hydrated'))n.removeAttribute('data-restoring')},${RESTORE_FALLBACK_MS})}}return on})()`;
 }
 
 export interface RestoreGate {
   restorePendingInStorage: typeof restorePendingInStorage;
+  restoreTargetInStorage: typeof restoreTargetInStorage;
   restoreGateScript(rootId: string, prefilled: boolean, resuming: boolean): string;
 }
 
@@ -118,6 +157,7 @@ export interface RestoreGate {
 export function createRestoreGate(namespace: string): RestoreGate {
   return {
     restorePendingInStorage,
+    restoreTargetInStorage,
     restoreGateScript: (rootId, prefilled, resuming) =>
       restoreGateScript(namespace, rootId, prefilled, resuming),
   };

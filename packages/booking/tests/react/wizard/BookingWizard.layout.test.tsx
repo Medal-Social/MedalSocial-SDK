@@ -19,6 +19,10 @@ vi.mock('next/navigation', () => ({
 
 /** Step 1, counted: the restore gate's promise is that it never renders. */
 const serviceStepRenders = vi.hoisted(() => ({ count: 0 }));
+/** The props the time step's skeleton was last drawn with. */
+const timeSkeleton = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
+/** Read through a function, so a reset to `null` above does not narrow it for good. */
+const lastTimeSkeleton = () => timeSkeleton.props;
 vi.mock('@medalsocial/meda/booking', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@medalsocial/meda/booking')>();
   return {
@@ -27,12 +31,19 @@ vi.mock('@medalsocial/meda/booking', async (importOriginal) => {
       serviceStepRenders.count += 1;
       return actual.ServiceScreen(props);
     },
+    TimeScreenSkeleton: (props: Parameters<typeof actual.TimeScreenSkeleton>[0]) => {
+      timeSkeleton.props = props as unknown as Record<string, unknown>;
+      return actual.TimeScreenSkeleton(props);
+    },
   };
 });
 
 import { createAttemptStore } from '../../../src/core/attempt-store';
+import { resolveBookingConfig } from '../../../src/core/config';
 import { createDraftStore } from '../../../src/core/draft-store';
 import type { BookingServiceDto, BookingSlotDto } from '../../../src/core/types';
+import { BookingWizard as PackageWizard } from '../../../src/react/BookingWizard';
+import { TEST_LABELS } from '../../support/labels';
 import { BookingWizard } from '../../support/legacy-wizard';
 import { PARITY_CONFIG } from '../../support/parity-config';
 
@@ -315,6 +326,48 @@ describe('BookingWizard — loading without moving', () => {
     expect(await screen.findByRole('button', { name: '13:00' })).toBeInTheDocument();
     expect(container.querySelector('[data-testid="slot-skeleton"]')).toBeNull();
   });
+
+  it('hands the time skeleton the step’s own soonest, dayFullness and layout', async () => {
+    const shapes = [
+      [{}, { soonest: undefined, dayFullness: false, layout: 'stack' }],
+      [
+        { soonest: true, dayFullness: true, wideLayouts: true },
+        { dayFullness: true, layout: 'adaptive' },
+      ],
+    ] as const;
+    for (const [screens, expected] of shapes) {
+      const availability = held();
+      stubApi({ availability: availability.promise });
+      timeSkeleton.props = null;
+      const config = resolveBookingConfig({
+        ...PARITY_CONFIG,
+        screens: { ...PARITY_CONFIG.screens, ...screens },
+      });
+      const user = userEvent.setup();
+      const { unmount } = render(
+        <PackageWizard
+          config={config}
+          labels={TEST_LABELS}
+          seed={{ services: [GUTTEKLIPP], resources: [SARA], fromTs: NOW }}
+          rangeDays={7}
+        />
+      );
+      await user.click(screen.getByRole('radio', { name: '1 barn' }));
+      await user.click(await screen.findByRole('button', { name: /Gutteklipp/ }));
+      await screen.findByRole('heading', { name: 'Når passer det?' });
+      const drawn = lastTimeSkeleton();
+      expect(drawn).toMatchObject({ ...expected, monthView: true, days: 7 });
+      expect(drawn?.dayparts).toBeGreaterThan(0);
+      if ('soonest' in screens) {
+        // The step's row, with its stylist line: what the real step draws for one person.
+        expect(drawn?.soonest).toEqual({ resolveStylist: expect.any(Function) });
+        const held = drawn?.soonest as { resolveStylist: () => unknown };
+        expect(held.resolveStylist()).toBeNull();
+      }
+      await act(async () => availability.release());
+      unmount();
+    }
+  });
 });
 
 describe('BookingWizard — the restore gate', () => {
@@ -370,7 +423,12 @@ describe('BookingWizard — the restore gate', () => {
 
     render(wizard());
 
-    expect(screen.getByTestId('restore-skeleton')).toBeInTheDocument();
+    // The shape of the confirmation it is about to land on: no wizard header.
+    expect(screen.getByTestId('restore-skeleton')).toHaveAttribute(
+      'data-restore-target',
+      'confirmation'
+    );
+    expect(screen.getByTestId('restore-skeleton').querySelector('.size-9')).toBeNull();
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(screen.getByTestId('restore-skeleton')).toBeInTheDocument();
 
@@ -438,6 +496,9 @@ describe('BookingWizard — the restore gate', () => {
     // The same «we do not know yet» state an ambiguous replay always lands in,
     // with the attempt kept for the next try.
     expect(screen.getByRole('alert')).toBeInTheDocument();
+    // Over the page rather than above the step: it pushes nothing down.
+    expect(screen.getByRole('alert').parentElement).toHaveAttribute('data-testid', 'wizard-alert');
+    expect(screen.getByTestId('wizard-alert')).toHaveClass('fixed');
     expect(window.sessionStorage.getItem('demo:booking:attempt')).toContain('pending');
   });
 
@@ -488,7 +549,18 @@ describe('BookingWizard — the restore gate', () => {
     expect(script).not.toBeNull();
     expect(new Function(`return ${script?.textContent ?? ''}`)()).toBe(true);
     const root = host.querySelector('#booking-wizard');
-    expect(root).toHaveAttribute('data-restoring');
+    expect(root).toHaveAttribute('data-restoring', 'confirmation');
+    // One hidden skeleton per screen a restore can land on; CSS shows the one named.
+    const skeletons = [...host.querySelectorAll('[data-testid="restore-skeleton"]')];
+    expect(skeletons.map((node) => node.getAttribute('data-restore-target'))).toEqual([
+      'confirmation',
+      'details',
+      'when',
+    ]);
+    expect(skeletons[0]?.parentElement).toHaveClass(
+      'hidden',
+      'group-data-[restoring=confirmation]:block'
+    );
 
     const errors = vi.spyOn(console, 'error');
     const recoverable = vi.fn();
