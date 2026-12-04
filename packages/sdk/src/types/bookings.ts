@@ -390,6 +390,13 @@ export interface ManageSummary {
   reschedule_window_hours: number | null;
   can_cancel: boolean;
   can_reschedule: boolean;
+  /**
+   * One visit with several services. `can_reschedule` is always false for one
+   * (the business moves it whole); this says why, so a manage page can send
+   * the customer to the phone instead of blaming the change window. Absent
+   * from engines that predate it: read absent as `false`.
+   */
+  multi_service_visit?: boolean;
 }
 
 /** The annotation fields a booking accepts. */

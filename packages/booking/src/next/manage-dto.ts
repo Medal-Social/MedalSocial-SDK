@@ -36,5 +36,6 @@ export function toManageDto(summary: MedalManageSummary): BookingManageDto | nul
     // still press the button», produced with the comparison the writes enforce.
     canCancel: summary.can_cancel,
     canReschedule: summary.can_reschedule,
+    multiServiceVisit: summary.multi_service_visit ?? false,
   };
 }

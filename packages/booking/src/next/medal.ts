@@ -164,10 +164,12 @@ export interface MedalSeam {
   recordConsent(body: RecordConsentBody): Promise<unknown>;
   getManage(token: string): Promise<MedalManageSummary>;
   cancelManage(token: string, reason?: string, idempotencyKey?: string): Promise<unknown>;
+  /** `resourceId` = move to that stylist; absent = keep the booked one. */
   rescheduleManage(
     token: string,
     startTs: number,
-    idempotencyKey: string
+    idempotencyKey: string,
+    resourceId?: string
   ): Promise<RescheduleResult>;
 }
 
@@ -377,11 +379,14 @@ export function createMedalSeam(options: MedalSeamOptions): MedalSeam {
       );
     },
 
-    async rescheduleManage(token, startTs, idempotencyKey) {
+    async rescheduleManage(token, startTs, idempotencyKey, resourceId) {
       return unwrap(
         await requireMedal().bookings.manage.reschedule(
           token,
-          { new_start_ts: new Date(startTs).toISOString() },
+          {
+            new_start_ts: new Date(startTs).toISOString(),
+            ...(resourceId ? { new_resource_id: resourceId } : {}),
+          },
           { idempotencyKey }
         ),
         '/api/v1/bookings/manage/<token>/reschedule'

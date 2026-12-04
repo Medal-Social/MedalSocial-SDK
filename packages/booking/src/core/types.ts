@@ -133,6 +133,26 @@ export interface BookingManageDto {
   rescheduleWindowHours: number;
   canCancel: boolean;
   canReschedule: boolean;
+  /**
+   * One visit with several services. The engine never lets the customer move
+   * one (`canReschedule` is false); this says why, so the page can send them
+   * to the phone instead of blaming the change window. False from an engine
+   * that does not say.
+   */
+  multiServiceVisit: boolean;
+}
+
+/**
+ * What the manage page needs to move a booking further than the week around
+ * it (`screens.manageMoveFurther`): how far ahead the business takes
+ * bookings, and the stylists' names for «anyone». `loadManagePage` reads it;
+ * `<ManageBooking moveFurther>` takes it.
+ */
+export interface ManageMoveFurther {
+  /** The policy's `max_advance_days`; `null` when it could not be read. */
+  maxAdvanceDays: number | null;
+  /** The stylists an «anyone» opening can be with, for the confirm. */
+  stylists: Array<{ id: string; name: string }>;
 }
 
 /**

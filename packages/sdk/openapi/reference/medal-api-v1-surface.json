@@ -320,7 +320,8 @@
         "responses.200.data.cancel_window_hours#type": ["number"],
         "responses.200.data.reschedule_window_hours#type": ["number"],
         "responses.200.data.can_cancel#type": ["boolean"],
-        "responses.200.data.can_reschedule#type": ["boolean"]
+        "responses.200.data.can_reschedule#type": ["boolean"],
+        "responses.200.data.multi_service_visit#type": ["boolean"]
       }
     },
     "GET /api/v1/bookings/manage/{token}/payment": {

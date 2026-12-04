@@ -87,6 +87,7 @@ function bookingStartingIn(
     rescheduleWindowHours: WINDOW_HOURS,
     canCancel: open,
     canReschedule: open,
+    multiServiceVisit: false,
     ...overrides,
   };
 }

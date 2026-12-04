@@ -102,6 +102,7 @@ describe('resolveBookingConfig — screens', () => {
       serviceSearch: false,
       bookedHero: false,
       desktopPanel: false,
+      manageMoveFurther: false,
     });
   });
 
