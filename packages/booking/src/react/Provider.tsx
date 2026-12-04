@@ -57,7 +57,7 @@ import { keepSiteAdultWord } from './labels/adult-word';
 
 /** Per-screen slot classes (see each meda screen's `…Slot` type for the slots). */
 export interface BookingClassNames {
-  wizard?: SlotClassNames<'root' | 'header' | 'back' | 'progress' | 'alert'>;
+  wizard?: SlotClassNames<'root' | 'header' | 'back' | 'progress' | 'alert' | 'alertOverlay'>;
   who?: SlotClassNames<WhoScreenSlot>;
   addChild?: SlotClassNames<AddChildSheetSlot>;
   service?: SlotClassNames<ServiceScreenSlot>;

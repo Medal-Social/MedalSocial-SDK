@@ -141,6 +141,53 @@ describe('Checkout', () => {
     );
   });
 
+  it('keeps a line for every field error, so a refused submit moves nothing below it', async () => {
+    const { user, container } = checkout();
+    const slots = () => [...container.querySelectorAll('[data-error-slot]')];
+    const before = slots();
+    expect(before.map((slot) => slot.getAttribute('data-error-slot'))).toEqual(
+      expect.arrayContaining(['name', 'phone', 'email', 'allergy_note'])
+    );
+    for (const slot of before) {
+      expect(slot).toHaveClass('text-sm');
+      expect(slot).toBeEmptyDOMElement();
+    }
+    // Empty, a line describes nothing.
+    expect(screen.getByLabelText('Navn')).not.toHaveAttribute('aria-describedby');
+
+    await user.click(screen.getByRole('button', { name: /Betal med Vipps/ }));
+    // The same elements, in the same places: the errors filled their lines.
+    expect(slots()).toEqual(before);
+    const name = container.querySelector('[data-error-slot="name"]');
+    expect(name).toHaveTextContent('Skriv navnet ditt.');
+    expect(name).toHaveClass('min-h-5');
+  });
+
+  it('keeps two lines for the errors that wrap on a phone, one for the short ones', () => {
+    const { container } = checkout();
+    const slot = (field: string) => container.querySelector(`[data-error-slot="${field}"]`);
+    // «Skriv en gyldig e-postadresse, eller la feltet stå tomt.» wraps at 320 px.
+    for (const field of ['phone', 'email', 'allergy_note']) {
+      expect(slot(field)).toHaveClass('min-h-10');
+      expect(slot(field)).not.toHaveClass('min-h-5');
+      expect(slot(field)).toHaveAttribute('data-error-lines', '2');
+    }
+    expect(slot('name')).toHaveClass('min-h-5');
+    expect(slot('name')).toHaveAttribute('data-error-lines', '1');
+  });
+
+  it('says a refusal under the submit button, where it pushes nothing the guest is tapping', async () => {
+    const { user, onPlace } = checkout();
+    onPlace.mockResolvedValueOnce({ ok: false, error: { code: 'CLOSED', message: 'Closed.' } });
+    await fillDetails(user);
+    const button = screen.getByRole('button', { name: /Betal med Vipps/ });
+    await user.click(button);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/Restauranten tar ikke imot bestillinger nå/);
+    expect(button.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(alert.previousElementSibling).toBe(button);
+  });
+
   it('error code mapped to copy', async () => {
     const { user, onPlace, onRefused, onPlaced } = checkout({
       location: location({
