@@ -570,6 +570,10 @@ describe('Checkout — delivery', () => {
     const floor = screen.getByLabelText('Etasje (valgfritt)');
     expect(floor).toHaveFocus();
     expect(floor).toHaveAccessibleDescription('Etasje kan være opptil 20 tegn.');
+    // The half-width columns wrap these, so each keeps two lines for its error.
+    for (const field of ['floor', 'door_code', 'delivery_comment']) {
+      expect(document.querySelector(`[data-error-slot="${field}"]`)).toHaveClass('min-h-10');
+    }
     await user.clear(floor);
     await user.click(orderButton());
     expect(screen.getByLabelText('Dørkode (valgfritt)')).toHaveFocus();

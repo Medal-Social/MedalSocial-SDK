@@ -20,7 +20,10 @@ vi.mock('next/navigation', () => ({
 /** Step 1, counted: the restore gate's promise is that it never renders. */
 const serviceStepRenders = vi.hoisted(() => ({ count: 0 }));
 /** The props the time step's skeleton was last drawn with. */
-const timeSkeleton = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
+const timeSkeleton = vi.hoisted(() => ({
+  props: null as Record<string, unknown> | null,
+  all: [] as Record<string, unknown>[],
+}));
 /** Read through a function, so a reset to `null` above does not narrow it for good. */
 const lastTimeSkeleton = () => timeSkeleton.props;
 vi.mock('@medalsocial/meda/booking', async (importOriginal) => {
@@ -33,6 +36,7 @@ vi.mock('@medalsocial/meda/booking', async (importOriginal) => {
     },
     TimeScreenSkeleton: (props: Parameters<typeof actual.TimeScreenSkeleton>[0]) => {
       timeSkeleton.props = props as unknown as Record<string, unknown>;
+      timeSkeleton.all.push(timeSkeleton.props);
       return actual.TimeScreenSkeleton(props);
     },
   };
@@ -423,10 +427,11 @@ describe('BookingWizard — the restore gate', () => {
 
     render(wizard());
 
-    // The shape of the confirmation it is about to land on: no wizard header.
+    // It may land on the confirmation or back on the wizard: a neutral block,
+    // no wizard header and no confirmation that may never come.
     expect(screen.getByTestId('restore-skeleton')).toHaveAttribute(
       'data-restore-target',
-      'confirmation'
+      'pending'
     );
     expect(screen.getByTestId('restore-skeleton').querySelector('.size-9')).toBeNull();
     await waitFor(() => expect(bodies).toHaveLength(1));
@@ -498,8 +503,42 @@ describe('BookingWizard — the restore gate', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
     // Over the page rather than above the step: it pushes nothing down.
     expect(screen.getByRole('alert').parentElement).toHaveAttribute('data-testid', 'wizard-alert');
-    expect(screen.getByTestId('wizard-alert')).toHaveClass('fixed');
+    // Clear of the summary bar (`h-16`, with or without its detail line).
+    expect(screen.getByTestId('wizard-alert')).toHaveClass('fixed', 'bottom-24');
     expect(window.sessionStorage.getItem('demo:booking:attempt')).toContain('pending');
+
+    // Closable, so it never sits over rows the visitor needs; the attempt stays.
+    await act(async () => screen.getByRole('button', { name: 'Lukk' }).click());
+    expect(screen.queryByTestId('wizard-alert')).toBeNull();
+    expect(window.sessionStorage.getItem('demo:booking:attempt')).toContain('pending');
+  });
+
+  it('lets a site move the wizard alert with classNames.wizard.alertOverlay', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const { pathname } = new URL(String(input), 'https://example.test');
+        if (pathname.startsWith('/api/booking/create')) {
+          return { ok: false, status: 502, json: async () => ({ error: 'upstreamError' }) };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
+      })
+    );
+    rememberPending({ nonce: 'n1' }, { submission: { items: [] } as never, submitted: SUBMITTED });
+
+    render(
+      <PackageWizard
+        config={resolveBookingConfig(PARITY_CONFIG)}
+        labels={TEST_LABELS}
+        seed={{ services: [GUTTEKLIPP], resources: [SARA], fromTs: NOW }}
+        rangeDays={7}
+        classNames={{ wizard: { alertOverlay: 'site-overlay' } }}
+      />
+    );
+
+    expect(await screen.findByTestId('wizard-alert')).toHaveClass('site-overlay');
+    expect(screen.getByTestId('wizard-alert')).not.toHaveClass('fixed');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
   it('brings a Vipps return back on its own step without step 1 in between', async () => {
@@ -554,6 +593,7 @@ describe('BookingWizard — the restore gate', () => {
     const skeletons = [...host.querySelectorAll('[data-testid="restore-skeleton"]')];
     expect(skeletons.map((node) => node.getAttribute('data-restore-target'))).toEqual([
       'confirmation',
+      'pending',
       'details',
       'when',
     ]);
@@ -576,6 +616,152 @@ describe('BookingWizard — the restore gate', () => {
     expect(host.querySelector('#booking-wizard')).not.toHaveAttribute('data-restoring');
     expect(host.querySelector('script')).toBeNull();
     host.remove();
+  });
+
+  /** The server's copy of the details skeleton, for a site of the given shape. */
+  function serverDetailsSkeleton(props: Partial<Parameters<typeof PackageWizard>[0]> = {}) {
+    stubApi();
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(
+      <PackageWizard
+        config={resolveBookingConfig(PARITY_CONFIG)}
+        labels={TEST_LABELS}
+        seed={{ services: [GUTTEKLIPP], resources: [SARA], fromTs: NOW }}
+        rangeDays={7}
+        {...props}
+      />
+    );
+    const details = host.querySelector('[data-restore-target="details"]') as HTMLElement;
+    const has = (id: string) => details.querySelector(`[data-testid="${id}"]`) !== null;
+    return {
+      gate: has('restore-skeleton-gate'),
+      form: has('restore-skeleton-form'),
+      recap: has('restore-skeleton-recap'),
+      login: has('restore-skeleton-login'),
+    };
+  }
+
+  it('draws the details skeleton the step will have: gate or form, recap, login row', () => {
+    const actions = {
+      startLogin: vi.fn(async () => ({ status: 'sent' as const })),
+      startVipps: vi.fn(async () => null),
+    };
+    const config = (overrides: Record<string, unknown>) =>
+      resolveBookingConfig({
+        ...PARITY_CONFIG,
+        screens: { ...PARITY_CONFIG.screens, recap: true },
+        ...overrides,
+      });
+    const parent = {
+      id: 'g1',
+      firstName: 'Test',
+      lastName: 'Forelder',
+      email: 'forelder@example.com',
+      phone: '+47 400 00 000',
+      family: [],
+    };
+
+    // No login offered: the recap and the form.
+    expect(serverDetailsSkeleton({ config: config({}) })).toEqual({
+      gate: false,
+      form: true,
+      recap: true,
+      login: false,
+    });
+    // The login offered along the way: its line over the form.
+    expect(serverDetailsSkeleton({ config: config({}), actions })).toEqual({
+      gate: false,
+      form: true,
+      recap: true,
+      login: true,
+    });
+    // `account.required` and nobody logged in: the gate in place of the form,
+    // and neither recap nor login row (the gate IS the login).
+    expect(
+      serverDetailsSkeleton({ config: config({ account: { required: true } }), actions })
+    ).toEqual({ gate: true, form: false, recap: false, login: false });
+    // … logged in already: the recap and the form.
+    expect(
+      serverDetailsSkeleton({
+        config: config({ account: { required: true } }),
+        actions,
+        guardian: parent,
+      })
+    ).toEqual({ gate: false, form: true, recap: true, login: false });
+  });
+
+  it('ships the time skeleton for every visit shape, and the gate names the one to show', () => {
+    stubApi();
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(wizard());
+    document.body.append(host);
+    const when = host.querySelector('[data-restore-target="when"]') as HTMLElement;
+    const variant = (shape: string) =>
+      when.querySelector(`[class~="group-data-[restore-visit=${shape}]:block"]`);
+    for (const shape of ['one', 'party', 'one-surcharge', 'party-surcharge']) {
+      expect(variant(shape)).toHaveClass('hidden');
+    }
+    // The surcharge row only in the shapes that pay one.
+    expect(variant('one')?.querySelector('[data-testid="surcharge-row-skeleton"]')).toBeNull();
+    expect(
+      variant('party-surcharge')?.querySelector('[data-testid="surcharge-row-skeleton"]')
+    ).not.toBeNull();
+
+    // Two children of a weekend-surcharged service, back from Vipps without a time.
+    stashDraft({
+      items: [
+        { serviceId: GUTTEKLIPP.id, bookedForName: null, bookedForBirthYear: null },
+        { serviceId: GUTTEKLIPP.id, bookedForName: null, bookedForBirthYear: null },
+      ],
+      resourceId: null,
+      partyMode: 'sequential',
+      startTs: null,
+      resolvedResourceId: null,
+      partyResourceIds: null,
+    });
+    location.search = '?resume=1';
+    // The server rendered without `?resume=1`; re-render with it for the script.
+    host.innerHTML = renderToString(wizard());
+    const script = host.querySelector('script')?.textContent ?? '';
+    expect(new Function(`return ${script}`)()).toBe(true);
+    const root = host.querySelector('#booking-wizard');
+    expect(root).toHaveAttribute('data-restoring', 'when');
+    expect(root).toHaveAttribute('data-restore-visit', 'party-surcharge');
+    host.remove();
+  });
+
+  it('draws the restored visit’s own time skeleton in the browser', () => {
+    stubApi();
+    stashDraft({
+      items: [
+        { serviceId: GUTTEKLIPP.id, bookedForName: null, bookedForBirthYear: null },
+        { serviceId: GUTTEKLIPP.id, bookedForName: null, bookedForBirthYear: null },
+      ],
+      resourceId: null,
+      partyMode: 'sequential',
+      startTs: null,
+      resolvedResourceId: null,
+      partyResourceIds: null,
+    });
+    location.search = '?resume=1';
+    timeSkeleton.all = [];
+    render(
+      <PackageWizard
+        config={resolveBookingConfig({
+          ...PARITY_CONFIG,
+          screens: { ...PARITY_CONFIG.screens, soonest: true },
+        })}
+        labels={TEST_LABELS}
+        seed={{ services: [GUTTEKLIPP], resources: [SARA], fromTs: NOW }}
+        rangeDays={7}
+      />
+    );
+    // The restore skeleton first, then the step's own while the openings
+    // load: both the party's shape (no «free soon» row), with the surcharge row.
+    expect(timeSkeleton.all.length).toBeGreaterThan(1);
+    for (const drawn of timeSkeleton.all) {
+      expect(drawn).toMatchObject({ surchargeRow: true, soonest: undefined });
+    }
   });
 
   it('leaves the server’s step 1 visible when there is nothing to restore', () => {

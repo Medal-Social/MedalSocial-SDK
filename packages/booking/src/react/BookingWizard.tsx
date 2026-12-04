@@ -27,7 +27,7 @@ import {
   TimeScreenSkeleton,
   WhoScreen,
 } from '@medalsocial/meda/booking';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import {
   type ComponentProps,
   type ReactNode,
@@ -40,7 +40,7 @@ import {
 } from 'react';
 import { fill, fillParts, labelText } from '../core/labels';
 import { SELF_KEY, type WizardPerson, type WizardState, type WizardStep } from '../core/machine';
-import type { RestoreTarget } from '../core/restore-gate';
+import type { RestoreTarget, RestoreVisit } from '../core/restore-gate';
 import type { BookingServiceDto } from '../core/types';
 import { visitServicesOf } from '../core/visit';
 import type { PortalActions } from './actions';
@@ -338,6 +338,7 @@ function BookingWizardShell(props: BookingWizardProps) {
   useLayoutEffect(() => {
     if (!restore.hydrated) return;
     rootRef.current?.removeAttribute('data-restoring');
+    rootRef.current?.removeAttribute('data-restore-visit');
     rootRef.current?.setAttribute('data-hydrated', '');
   }, [restore.hydrated]);
 
@@ -351,12 +352,27 @@ function BookingWizardShell(props: BookingWizardProps) {
   if (movedNow && !stepsMovedOnce) setStepsMovedOnce(true);
   const stepsMoved = stepsMovedOnce || movedNow;
 
-  /** The skeleton of the screen a restore lands on (see `RestoreTarget`). */
+  /**
+   * The skeleton of the screen a restore lands on (see `RestoreTarget`). The
+   * details step's shape is known before any storage is read: the account
+   * gate in place of the form for a parent who must log in and is not, the
+   * recap above the form, and the login row's line.
+   */
+  const accountGated = kit.config.account.required && loginOffered && !booking.login.loggedIn;
+  const detailsShape: DetailsSkeletonShape = {
+    gated: accountGated,
+    recap: !accountGated && kit.config.screens.recap,
+    loginRow: loginOffered && !kit.config.account.required && booking.login.arrivedAs === null,
+  };
   const restoreSkeleton = (target: RestoreTarget) => (
     <RestoreSkeleton
       target={target}
       kit={kit}
       days={booking.slots.days.length}
+      details={detailsShape}
+      // Known in the browser; the server's copy draws every shape, for the
+      // gate script's `data-restore-visit` to pick.
+      visit={restore.hydrated ? restore.visit : null}
       text={labelText(labels['wizard.restoring'])}
     />
   );
@@ -381,7 +397,8 @@ function BookingWizardShell(props: BookingWizardProps) {
               __html: kit.restoreGate.restoreGateScript(
                 WIZARD_ROOT_ID,
                 restore.linked,
-                restore.resuming
+                restore.resuming,
+                restore.shape
               ),
             }}
           />
@@ -391,6 +408,9 @@ function BookingWizardShell(props: BookingWizardProps) {
               of the screen that will replace it. */}
           <div className="hidden group-data-[restoring=confirmation]:block">
             {restoreSkeleton('confirmation')}
+          </div>
+          <div className="hidden group-data-[restoring=pending]:block">
+            {restoreSkeleton('pending')}
           </div>
           <div className="hidden group-data-[restoring=details]:block">
             {restoreSkeleton('details')}
@@ -456,25 +476,39 @@ function BookingWizardShell(props: BookingWizardProps) {
 
         {/* The machine's error, on the steps that have nowhere else to put it.
             Over the page, not in its flow: it arrives after a tap, and above
-            the step it would push the step down under the finger. Clear of
-            the sticky summary bar, where the «just taken» toast also sits. */}
+            the step it would push the step down under the finger. `bottom-24`
+            clears the summary bar (`h-16` with or without `summaryDetail`),
+            where the «just taken» toast also sits; `classNames.wizard.alertOverlay`
+            moves it. «Lukk» clears the error (as any next tap does), so it
+            never sits over the rows the visitor needs. */}
         {state.error !== null &&
           state.step !== 'details' &&
           state.step !== 'when' &&
           !multiSelect && (
             <div
               data-testid="wizard-alert"
-              className="fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-lg bg-background shadow-lg"
+              className={
+                resolved.classNames.wizard?.alertOverlay ??
+                'fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-md items-start gap-1 rounded-lg bg-background shadow-lg'
+              }
             >
               <p
                 role="alert"
                 className={
                   resolved.classNames.wizard?.alert ??
-                  'rounded-lg border border-destructive/40 bg-destructive/10 px-5 py-3 text-sm'
+                  'flex-1 rounded-lg border border-destructive/40 bg-destructive/10 px-5 py-3 text-sm'
                 }
               >
                 {wizardErrorText(labels, state.error, kit.config.party.maxServicesPerPerson)}
               </p>
+              <button
+                type="button"
+                aria-label={labelText(labels['wizard.alert.dismiss'])}
+                className="shrink-0 rounded-md p-3 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                onClick={() => booking.dispatch({ type: 'dismissError' })}
+              >
+                <X aria-hidden="true" className="size-4" />
+              </button>
             </div>
           )}
 
@@ -825,7 +859,9 @@ function WhenStep({ booking, resolved }: StepProps) {
           <SlotsUnavailable kit={kit} onRetry={booking.refresh} />
         ) : (
           // The step's own shape, so nothing below it moves when it fills in.
-          <TimeScreenSkeleton {...timeSkeletonProps(kit, items, party, slots.days.length)} />
+          <TimeScreenSkeleton
+            {...timeSkeletonProps(kit, paysSurcharge(items), party, slots.days.length)}
+          />
         )}
       </div>
       {slots.ready && slots.failed ? (
@@ -1079,7 +1115,7 @@ function LoginRow({
  */
 function timeSkeletonProps(
   kit: BookingKit,
-  items: WizardState['items'],
+  surcharge: boolean,
   party: boolean,
   days: number
 ): ComponentProps<typeof TimeScreenSkeleton> & TimeSkeletonShape {
@@ -1088,15 +1124,20 @@ function timeSkeletonProps(
     labels: screenLabels(kit.labels),
     days,
     monthView: true,
-    surchargeRow: items.some((item) =>
-      visitServicesOf(item).some((service) => service.weekendSurchargePct > 0)
-    ),
+    surchargeRow: surcharge,
     // As `WhenStep` passes it: never for a family, which gets no «free soon» row.
     soonest: screens.soonest && !party ? { resolveStylist: noStylistYet } : undefined,
     dayFullness: screens.dayFullness,
     layout: screens.wideLayouts ? 'adaptive' : 'stack',
     dayparts: kit.dayparts.length,
   };
+}
+
+/** Whether any service in the basket (extras included) has a weekend surcharge. */
+function paysSurcharge(items: WizardState['items']): boolean {
+  return items.some((item) =>
+    visitServicesOf(item).some((service) => service.weekendSurchargePct > 0)
+  );
 }
 
 /** The shape props of meda ≥ 3.20's `TimeScreenSkeleton` (see `timeSkeletonProps`). */
@@ -1111,8 +1152,10 @@ interface TimeSkeletonShape {
 const noStylistYet = (): null => null;
 
 /** A grey bar of the given box classes. */
-function Bar({ className }: { className: string }) {
-  return <span className={`block animate-pulse rounded bg-muted ${className}`} />;
+function Bar({ className, testId }: { className: string; testId?: string }) {
+  return (
+    <span data-testid={testId} className={`block animate-pulse rounded bg-muted ${className}`} />
+  );
 }
 
 /** The wizard header's shape: the back button's room, the title and progress, the step bar. */
@@ -1147,19 +1190,69 @@ function FieldSkeleton({ box = 'h-12', slot = 0 }: { box?: string; slot?: number
  * the shape of the screen it will land on (`target`), so that screen replaces
  * it without everything under it moving.
  */
+/** What the details step draws around (or instead of) its form, for its restore skeleton. */
+interface DetailsSkeletonShape {
+  /** `account.required` and nobody logged in: the account gate in place of the form. */
+  gated: boolean;
+  /** `screens.recap`: the recap card above the form. */
+  recap: boolean;
+  /** The login row's line («Har du konto? Logg inn» or «Logget inn»). */
+  loginRow: boolean;
+}
+
+/** Every `RestoreVisit`, for the server's copy of the time skeleton. */
+const RESTORE_VISITS: readonly RestoreVisit[] = [
+  'one',
+  'party',
+  'one-surcharge',
+  'party-surcharge',
+];
+
+/** The class that shows a visit's time skeleton when the gate script names it. */
+const VISIT_SHOWN: Readonly<Record<RestoreVisit, string>> = {
+  one: 'hidden group-data-[restore-visit=one]:block',
+  party: 'hidden group-data-[restore-visit=party]:block',
+  'one-surcharge': 'hidden group-data-[restore-visit=one-surcharge]:block',
+  'party-surcharge': 'hidden group-data-[restore-visit=party-surcharge]:block',
+};
+
+/** The time step's skeleton for a restored visit of the given shape. */
+function visitTimeSkeleton(kit: BookingKit, days: number, visit: RestoreVisit) {
+  return (
+    <TimeScreenSkeleton
+      {...timeSkeletonProps(kit, visit.endsWith('surcharge'), visit.startsWith('party'), days)}
+    />
+  );
+}
+
 function RestoreSkeleton({
   target,
   kit,
   days,
+  details,
+  visit,
   text,
 }: {
   target: RestoreTarget;
   kit: BookingKit;
   days: number;
+  details: DetailsSkeletonShape;
+  /** The visit's shape when known (in the browser); `null` draws each, for the gate to pick. */
+  visit: RestoreVisit | null;
   text: string;
 }) {
   let screen: ReactNode;
-  if (target === 'confirmation') {
+  if (target === 'pending') {
+    // A replay still owed an answer may land on the confirmation or back on
+    // the wizard. No header, no confident layout: one neutral block either
+    // replaces, rather than a confirmation that may never come.
+    screen = (
+      <div aria-hidden="true" className="space-y-6">
+        <Bar className="h-8 w-56 md:h-9" />
+        <Bar className="h-64 rounded-lg" />
+      </div>
+    );
+  } else if (target === 'confirmation') {
     // No wizard header over a confirmation.
     screen = kit.config.screens.bookedHero ? (
       <div aria-hidden="true" className="space-y-5">
@@ -1186,24 +1279,38 @@ function RestoreSkeleton({
       </div>
     );
   } else if (target === 'details') {
-    // The details form, field by field, with the room meda keeps for the
-    // phone's two-line error.
+    // The details step as the shell lays it out: the recap, the login row,
+    // then the form field by field (with the room meda keeps for the phone's
+    // two-line error) — or, for a parent who must log in first, the gate.
     screen = (
       <div className="space-y-8">
         <HeaderSkeleton />
-        <div aria-hidden="true" className="space-y-6">
-          <Bar className="h-8 w-56 md:h-9" />
-          <FieldSkeleton slot={2} />
-          <FieldSkeleton />
-          {/* The e-mail: its help line and the line kept for its error. */}
-          <FieldSkeleton slot={2} />
-          <FieldSkeleton box="h-[6.5rem]" />
-          <div className="flex items-center gap-2">
-            <Bar className="size-4" />
-            <Bar className="h-4 w-56" />
+        {details.recap && <Bar testId="restore-skeleton-recap" className="h-[6.5rem] rounded-lg" />}
+        {details.loginRow && <Bar testId="restore-skeleton-login" className="h-5 w-64" />}
+        {details.gated ? (
+          <div aria-hidden="true" data-testid="restore-skeleton-gate" className="space-y-6">
+            <Bar className="h-8 w-56 md:h-9" />
+            <Bar className="h-5 w-72" />
+            <Bar className="h-[2.875rem] rounded-lg" />
+            {/* The login's two ways in, Vipps and e-mail. */}
+            <Bar className="h-[54px] w-full rounded-[4px]" />
+            <Bar className="h-[54px] w-full rounded-[4px]" />
           </div>
-          <Bar className="h-[54px] w-full rounded-[4px]" />
-        </div>
+        ) : (
+          <div aria-hidden="true" data-testid="restore-skeleton-form" className="space-y-6">
+            <Bar className="h-8 w-56 md:h-9" />
+            <FieldSkeleton slot={2} />
+            <FieldSkeleton />
+            {/* The e-mail: its help line and the line kept for its error. */}
+            <FieldSkeleton slot={2} />
+            <FieldSkeleton box="h-[6.5rem]" />
+            <div className="flex items-center gap-2">
+              <Bar className="size-4" />
+              <Bar className="h-4 w-56" />
+            </div>
+            <Bar className="h-[54px] w-full rounded-[4px]" />
+          </div>
+        )}
       </div>
     );
   } else {
@@ -1222,7 +1329,13 @@ function RestoreSkeleton({
             ))}
           </div>
         </div>
-        <TimeScreenSkeleton {...timeSkeletonProps(kit, [], false, days)} />
+        {visit !== null
+          ? visitTimeSkeleton(kit, days, visit)
+          : RESTORE_VISITS.map((shape) => (
+              <div key={shape} className={VISIT_SHOWN[shape]}>
+                {visitTimeSkeleton(kit, days, shape)}
+              </div>
+            ))}
       </div>
     );
   }

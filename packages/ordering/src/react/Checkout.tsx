@@ -564,13 +564,20 @@ export function Checkout({
    * instead of inserting one, so the fields below and the submit button the
    * guest just tapped stay where they are. Empty, it describes nothing
    * (`described` points at it only while it holds an error).
+   *
+   * `lines` is how many lines the line keeps: 2 for a field whose longest
+   * message wraps on a 320 px phone or in a half-width delivery column (the
+   * e-mail's «…, eller la feltet stå tomt», the length limits, and the
+   * server's own refusal of a phone number), so a two-line error fills its
+   * room instead of pushing the form down.
    */
-  function errorText(field: keyof FieldErrors) {
+  function errorText(field: keyof FieldErrors, lines: 1 | 2 = 1) {
     return (
       <p
         id={`${id}-${field}-error`}
         data-error-slot={field}
-        className="min-h-5 text-sm font-medium text-destructive"
+        data-error-lines={lines}
+        className={cx(lines === 2 ? 'min-h-10' : 'min-h-5', 'text-sm font-medium text-destructive')}
       >
         {errors[field] ?? ''}
       </p>
@@ -799,7 +806,7 @@ export function Checkout({
                       onChange={(event) => setFloor(event.target.value)}
                       className={input}
                     />
-                    {errorText('floor')}
+                    {errorText('floor', 2)}
                   </div>
                   <div className="flex min-w-32 flex-1 flex-col gap-1">
                     <label htmlFor={`${id}-door_code`}>{labels.doorCode}</label>
@@ -816,7 +823,7 @@ export function Checkout({
                       onChange={(event) => setDoorCode(event.target.value)}
                       className={input}
                     />
-                    {errorText('door_code')}
+                    {errorText('door_code', 2)}
                   </div>
                 </div>
                 <div className="flex flex-col gap-1">
@@ -834,7 +841,7 @@ export function Checkout({
                     onChange={(event) => setDeliveryComment(event.target.value)}
                     className="rounded-lg border border-input bg-background p-2 aria-invalid:border-destructive"
                   />
-                  {errorText('delivery_comment')}
+                  {errorText('delivery_comment', 2)}
                 </div>
                 <label className={choice}>
                   <input
@@ -885,7 +892,7 @@ export function Checkout({
                   onChange={(event) => setPhone(event.target.value)}
                   className={input}
                 />
-                {errorText('phone')}
+                {errorText('phone', 2)}
               </div>
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${id}-email`}>{labels.email}</label>
@@ -906,7 +913,7 @@ export function Checkout({
                 <p id={`${id}-email-hint`} className="text-sm text-muted-foreground">
                   {labels.emailHint}
                 </p>
-                {errorText('email')}
+                {errorText('email', 2)}
               </div>
             </fieldset>
 
@@ -930,7 +937,7 @@ export function Checkout({
                 <p id={`${id}-allergy-warning`} className="text-sm font-medium">
                   {labels.allergyWarning}
                 </p>
-                {errorText('allergy_note')}
+                {errorText('allergy_note', 2)}
               </div>
               {channel === 'dine_in' ? null : (
                 <label className={choice}>

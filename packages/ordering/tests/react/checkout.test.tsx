@@ -149,7 +149,7 @@ describe('Checkout', () => {
       expect.arrayContaining(['name', 'phone', 'email', 'allergy_note'])
     );
     for (const slot of before) {
-      expect(slot).toHaveClass('min-h-5', 'text-sm');
+      expect(slot).toHaveClass('text-sm');
       expect(slot).toBeEmptyDOMElement();
     }
     // Empty, a line describes nothing.
@@ -161,6 +161,19 @@ describe('Checkout', () => {
     const name = container.querySelector('[data-error-slot="name"]');
     expect(name).toHaveTextContent('Skriv navnet ditt.');
     expect(name).toHaveClass('min-h-5');
+  });
+
+  it('keeps two lines for the errors that wrap on a phone, one for the short ones', () => {
+    const { container } = checkout();
+    const slot = (field: string) => container.querySelector(`[data-error-slot="${field}"]`);
+    // «Skriv en gyldig e-postadresse, eller la feltet stå tomt.» wraps at 320 px.
+    for (const field of ['phone', 'email', 'allergy_note']) {
+      expect(slot(field)).toHaveClass('min-h-10');
+      expect(slot(field)).not.toHaveClass('min-h-5');
+      expect(slot(field)).toHaveAttribute('data-error-lines', '2');
+    }
+    expect(slot('name')).toHaveClass('min-h-5');
+    expect(slot('name')).toHaveAttribute('data-error-lines', '1');
   });
 
   it('says a refusal under the submit button, where it pushes nothing the guest is tapping', async () => {

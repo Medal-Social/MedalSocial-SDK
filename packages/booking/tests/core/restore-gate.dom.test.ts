@@ -4,6 +4,7 @@ import {
   RESTORE_FALLBACK_MS,
   restorePendingInStorage,
   restoreTargetInStorage,
+  restoreVisitInStorage,
 } from '../../src/core/restore-gate';
 import { PARITY_CONFIG } from '../support/parity-config';
 
@@ -18,6 +19,9 @@ const { restoreGateScript } = createRestoreGate(PARITY_CONFIG.storageNamespace);
 const detached = new Function(`return (${restoreTargetInStorage.toString()})`)() as (
   ...args: Parameters<typeof restoreTargetInStorage>
 ) => ReturnType<typeof restoreTargetInStorage>;
+const detachedVisit = new Function(`return (${restoreVisitInStorage.toString()})`)() as (
+  ...args: Parameters<typeof restoreVisitInStorage>
+) => ReturnType<typeof restoreVisitInStorage>;
 
 const ATTEMPT = 'test:attempt';
 const DRAFT = 'test:draft';
@@ -107,8 +111,28 @@ describe('restoreTargetInStorage, detached from its module', () => {
     expect(target(false, true)).toBe('details');
     window.sessionStorage.setItem(ATTEMPT, JSON.stringify({ nonce: 'n', at: NOW, confirmed: {} }));
     expect(target(false, true)).toBe('confirmation');
+    // A replay still owed an answer may land on either screen: named as such.
     window.sessionStorage.setItem(ATTEMPT, JSON.stringify({ nonce: 'n', at: NOW, pending: {} }));
-    expect(target(true, true)).toBe('confirmation');
+    expect(target(true, true)).toBe('pending');
+  });
+
+  it('predicts the times for a draft with more lines than a party may have now', () => {
+    const timed = (lines: number) =>
+      window.sessionStorage.setItem(
+        DRAFT,
+        JSON.stringify({
+          savedAt: NOW - 1000,
+          items: Array.from({ length: lines }, () => ({})),
+          startTs: NOW + 86_400_000,
+        })
+      );
+    timed(2);
+    expect(detached(ATTEMPT, TTL, DRAFT, MAX_AGE, false, true, 2)).toBe('details');
+    // `fitDraft` leaves the third line out, and the hour goes with it.
+    timed(3);
+    expect(detached(ATTEMPT, TTL, DRAFT, MAX_AGE, false, true, 2)).toBe('when');
+    // Without the limit (the boolean check), any count is the details step.
+    expect(detached(ATTEMPT, TTL, DRAFT, MAX_AGE, false, true)).toBe('details');
   });
 
   it('agrees with restorePendingInStorage, which says whether there is anything at all', () => {
@@ -124,7 +148,70 @@ describe('restoreTargetInStorage, detached from its module', () => {
   });
 });
 
+describe('restoreVisitInStorage, detached from its module', () => {
+  /** The detached copy's answer, which the module's own copy must agree with. */
+  const visit = (maxPeople = 3, surcharged: string[] = ['svc-weekend']) => {
+    const answer = detachedVisit(DRAFT, maxPeople, surcharged);
+    expect(restoreVisitInStorage(DRAFT, maxPeople, surcharged)).toBe(answer);
+    return answer;
+  };
+  const draft = (items: unknown) =>
+    window.sessionStorage.setItem(DRAFT, JSON.stringify({ savedAt: NOW, items }));
+
+  it('reads one person, plainly, from an empty or unreadable tab', () => {
+    expect(visit()).toBe('one');
+    window.sessionStorage.setItem(DRAFT, '{not json');
+    expect(visit()).toBe('one');
+    draft('not a list');
+    expect(visit()).toBe('one');
+  });
+
+  it('says a party when more than one line fits the limit', () => {
+    draft([{ serviceId: 'a' }, { serviceId: 'b' }]);
+    expect(visit()).toBe('party');
+    expect(visit(1)).toBe('one');
+  });
+
+  it('adds the surcharge row for a surcharged service or extra on a line that fits', () => {
+    draft([{ serviceId: 'svc-weekend' }]);
+    expect(visit()).toBe('one-surcharge');
+    draft([null, { serviceId: 'a', extraServiceIds: ['svc-weekend'] }]);
+    expect(visit()).toBe('party-surcharge');
+    // The surcharged line is the one `fitDraft` leaves out.
+    draft([{ serviceId: 'a', extraServiceIds: 'nope' }, { serviceId: 'svc-weekend' }]);
+    expect(visit(1)).toBe('one');
+  });
+});
+
 describe('restoreGateScript', () => {
+  it('names a time restore’s visit shape when the site passes its shape', () => {
+    const root = document.createElement('div');
+    root.id = 'gate-root';
+    document.body.append(root);
+    window.sessionStorage.setItem(
+      'demo:booking:draft',
+      JSON.stringify({
+        savedAt: NOW,
+        items: [{ serviceId: 'svc-weekend' }, { serviceId: 'a' }, { serviceId: 'b' }],
+        startTs: NOW + 86_400_000,
+      })
+    );
+    const shape = { maxPeople: 2, surcharged: ['svc-weekend'] };
+    expect(new Function(`return ${restoreGateScript('gate-root', false, true, shape)}`)()).toBe(
+      true
+    );
+    // Three lines past a limit of two: re-timed, as a party with the surcharge.
+    expect(root).toHaveAttribute('data-restoring', 'when');
+    expect(root).toHaveAttribute('data-restore-visit', 'party-surcharge');
+
+    root.removeAttribute('data-restore-visit');
+    // Without the shape, the old prediction and no visit attribute.
+    new Function(restoreGateScript('gate-root', false, true))();
+    expect(root).toHaveAttribute('data-restoring', 'details');
+    expect(root).not.toHaveAttribute('data-restore-visit');
+    root.remove();
+  });
+
   it('evaluates to the check’s answer and marks the root only when it is yes', () => {
     const root = document.createElement('div');
     root.id = 'gate-root';

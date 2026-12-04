@@ -47,7 +47,7 @@ import {
 import { firstOpeningPerResource } from '../core/next-available';
 import { type PartySlot, type SlotsByService, slotKeysFor } from '../core/party-slots';
 import { stripVippsReturn, vippsConfirmFrom } from '../core/portal/vipps-return';
-import type { RestoreTarget } from '../core/restore-gate';
+import type { RestoreShape, RestoreTarget, RestoreVisit } from '../core/restore-gate';
 import type {
   BookingDayDto,
   BookingFamilyMember,
@@ -629,7 +629,18 @@ export function useBooking(options: UseBookingOptions) {
     () => true,
     () => false
   );
-  // The screen a restore will land on, so the skeleton held up meanwhile has its shape.
+  /** What the restore gate needs to predict the screen and the visit's shape. */
+  const restoreShape = useMemo<RestoreShape>(
+    () => ({
+      maxPeople: config.party.maxPeople,
+      surcharged: services
+        .filter((service) => service.bookableOnline && service.weekendSurchargePct > 0)
+        .map((service) => service.id),
+    }),
+    [config.party.maxPeople, services]
+  );
+  // The screen a restore will land on, so the skeleton held up meanwhile has
+  // its shape — and for the times, the shape of the visit coming back.
   const [restoreTarget] = useState<RestoreTarget | null>(
     () =>
       (typeof window !== 'undefined' &&
@@ -639,9 +650,19 @@ export function useBooking(options: UseBookingOptions) {
           kit.drafts.DRAFT_STORAGE_KEY,
           DRAFT_MAX_AGE_MS,
           linked,
-          resuming
+          resuming,
+          restoreShape.maxPeople
         )) ||
       null
+  );
+  const [restoreVisit] = useState<RestoreVisit | null>(() =>
+    restoreTarget === 'when'
+      ? kit.restoreGate.restoreVisitInStorage(
+          kit.drafts.DRAFT_STORAGE_KEY,
+          restoreShape.maxPeople,
+          restoreShape.surcharged
+        )
+      : null
   );
   const restoreExpected = restoreTarget !== null;
   const [restoreSettled, setRestoreSettled] = useState(false);
@@ -2428,7 +2449,15 @@ export function useBooking(options: UseBookingOptions) {
     refresh,
     /** The recent reads that failed, oldest first (`onEvent`'s `read_error`). */
     readErrors,
-    restore: { hydrated, restoring, target: restoreTarget, linked, resuming },
+    restore: {
+      hydrated,
+      restoring,
+      target: restoreTarget,
+      visit: restoreVisit,
+      shape: restoreShape,
+      linked,
+      resuming,
+    },
   };
 }
 
