@@ -551,6 +551,43 @@ describe('ManageBooking — moving further, out of order', () => {
     expect(screen.queryByText(/Vi får ikke hentet ledige tider/)).toBeNull();
   });
 
+  it('drops an older week whose openings body lands after the next week was asked', async () => {
+    let releaseBody: (value: unknown) => void = () => {};
+    let availability = 0;
+    fetchMock.mockImplementation(async (input: unknown) => {
+      if (String(input).includes('/schedule')) return jsonOk({ days: [] });
+      availability += 1;
+      if (availability === 1) {
+        // Headers in at once, the body held back.
+        return {
+          ok: true,
+          status: 200,
+          json: () =>
+            new Promise((resolve) => {
+              releaseBody = resolve;
+            }),
+        };
+      }
+      return jsonOk({ slots: [] });
+    });
+    render(<Manage config={FURTHER} moveFurther={{ maxAdvanceDays: 60, stylists: [] }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Endre tidspunkt' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Neste uke' }));
+    await waitFor(() => expect(availability).toBe(2));
+
+    await act(async () => {
+      releaseBody({
+        // An hour that falls inside the week now on screen, so it would show there.
+        slots: [{ startTs: Date.parse('2026-10-14T12:00:00+02:00'), resourceId: 'res-1' }],
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    // The stale hour would make Wednesday 14 a day to pick, and its 12:00 a time.
+    const wednesday = screen.queryByRole('button', { name: /^ons\.? 14/i });
+    expect(wednesday === null || wednesday.hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: /^12:00$/ })).toBeNull();
+  });
+
   it('reads a refused or empty opening-hours answer as unknown hours', async () => {
     let schedules = 0;
     fetchMock.mockImplementation(async (input: unknown) => {

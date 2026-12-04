@@ -209,6 +209,8 @@ export function ManageBooking({
         return;
       }
       const body = (await response.json()) as { slots?: BookingSlotDto[] };
+      // The body can land after a newer load began, just like the headers.
+      if (load !== latestLoad.current) return;
       const fresh = body.slots ?? [];
       // Always a fresh array: the screen hides the one it held when a move lost
       // its slot until a NEW one arrives, and a cached body could hand back the same.
