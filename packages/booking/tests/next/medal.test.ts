@@ -207,6 +207,19 @@ describe('medal-client', () => {
     expect(header(init, 'idempotency-key')).toBe('idem-456');
   });
 
+  it('asks for the new stylist only when the move names one', async () => {
+    vi.stubEnv('MEDAL_API_KEY', 'sk_test');
+    const fetchMock = stubFetch({ data: { success: true, booking_id: 'b2' } });
+
+    await rescheduleManage('tok', Date.UTC(2026, 8, 2, 11), 'idem-789', 'res-bo');
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init.body as string)).toEqual({
+      new_start_ts: '2026-09-02T11:00:00.000Z',
+      new_resource_id: 'res-bo',
+    });
+  });
+
   it('asks for the schedule with ISO bounds and the same params as availability', async () => {
     vi.stubEnv('MEDAL_API_KEY', 'sk_test');
     const fetchMock = stubFetch({ data: [] });

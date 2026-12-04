@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MedalApiError } from '../../../src/next/medal';
 import { manageRoute } from '../../../src/next/routes/manage';
 import { testRuntime } from '../../support/next-runtime';
+import { PARITY_CONFIG } from '../../support/parity-config';
 
 /** The Medal seam's three manage calls. */
 const cancelManage = vi.fn();
@@ -28,6 +29,22 @@ const rt = testRuntime(
     seed: { expireBookingSeeds } as never,
   },
   { logger }
+);
+
+/** The same seams on a site that turned `screens.manageMoveFurther` on. */
+const rtFurther = testRuntime(
+  {
+    medal: { cancelManage, rescheduleManage, getManage } as never,
+    catalogue: { expireSlots } as never,
+    seed: { expireBookingSeeds } as never,
+  },
+  {
+    logger,
+    config: {
+      ...PARITY_CONFIG,
+      screens: { ...PARITY_CONFIG.screens, manageMoveFurther: true },
+    },
+  }
 );
 
 const POST = async (request: Request, context: { params: Promise<{ token: string }> }) =>
@@ -126,6 +143,44 @@ describe('POST /api/booking/manage/[token]', () => {
     expect(keys[0]).toBe(keys[1]);
     expect(keys[2]).not.toBe(keys[0]);
     expect(keys[3]).not.toBe(keys[0]);
+  });
+
+  it('moves to another stylist when the page sends one, as a different move', async () => {
+    const postFurther = (body: unknown) =>
+      manageRoute(
+        rtFurther,
+        new Request(`https://salong.example/api/booking/manage/${TOKEN}`, {
+          method: 'POST',
+          body: JSON.stringify(body),
+        }),
+        TOKEN
+      );
+    await postFurther({ action: 'reschedule', startTs: 1_791_453_600_000 });
+    await postFurther({ action: 'reschedule', startTs: 1_791_453_600_000, resourceId: 'res-bo' });
+
+    const [kept, moved] = vi.mocked(rescheduleManage).mock.calls;
+    // No stylist = the call it always was, with the key it always had.
+    expect(kept).toHaveLength(3);
+    expect(moved).toEqual([TOKEN, 1_791_453_600_000, expect.any(String), 'res-bo']);
+    expect(moved[2]).not.toBe(kept[2]);
+  });
+
+  it('refuses another stylist on a site that left manageMoveFurther off', async () => {
+    const response = await post({
+      action: 'reschedule',
+      startTs: 1_791_453_600_000,
+      resourceId: 'res-bo',
+    });
+    expect(response.status).toBe(400);
+    expect(rescheduleManage).not.toHaveBeenCalled();
+  });
+
+  it('refuses a stylist id that is not one, before Medal is asked', async () => {
+    for (const resourceId of [42, '', 'res bo', 'x'.repeat(65)]) {
+      const response = await post({ action: 'reschedule', startTs: 1, resourceId });
+      expect(response.status).toBe(400);
+    }
+    expect(rescheduleManage).not.toHaveBeenCalled();
   });
 
   /**

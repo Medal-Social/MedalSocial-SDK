@@ -17,10 +17,16 @@
 import type { BookingConfig } from '../core/config';
 import { stylistDisplayName } from '../core/display-name';
 import type { PortalBookingDto, PortalProfileDto } from '../core/portal/dto';
-import type { BookingGuardian, BookingManageDto, BookingServiceDto } from '../core/types';
+import type {
+  BookingGuardian,
+  BookingManageDto,
+  BookingServiceDto,
+  ManageMoveFurther,
+} from '../core/types';
 import { toManageDto } from './manage-dto';
 import { MedalApiError } from './medal';
 import { timed } from './options';
+import { readBookingPolicy } from './policy';
 import { policySeed } from './policy-window';
 import { PortalSessionExpiredError } from './portal/medal-portal';
 import type { VippsLinkFlash } from './portal/vipps-flash';
@@ -70,6 +76,8 @@ export type ManagePageResult =
       selfManagePath: string;
       bookingHref: string;
       contact: BookingContact;
+      /** Set only with `screens.manageMoveFurther`; pass it to `<ManageBooking>`. */
+      moveFurther: ManageMoveFurther | null;
     };
 
 export type PortalPageResult =
@@ -209,15 +217,37 @@ export async function loadManagePage(
   const booking = summary === null ? null : toManageDto(summary);
   if (booking === null) return { kind: 'unknown', bookingHref, contact };
 
+  const [service, moveFurther] = await Promise.all([
+    bookedService(rt, booking.serviceId),
+    manageMoveFurther(rt),
+  ]);
   return {
     kind: 'ready',
     booking,
-    service: await bookedService(rt, booking.serviceId),
+    service,
     actionPath: `${rt.config.paths.api}/manage/${encodeURIComponent(token)}`,
     selfManagePath,
     bookingHref,
     contact,
+    moveFurther,
   };
+}
+
+/**
+ * The horizon and the stylists, read only when the site has switched the
+ * further move on — every other site's manage page costs Medal nothing more.
+ * Best effort: without a policy the page pages up to `window.rangeDays`.
+ */
+async function manageMoveFurther(rt: BookingRuntime): Promise<ManageMoveFurther | null> {
+  if (!rt.config.screens.manageMoveFurther) return null;
+  const [maxAdvanceDays, stylists] = await Promise.all([
+    readBookingPolicy(rt.medal).catch((error: unknown) => {
+      rt.logger.warn({ err: error }, 'Could not read the booking policy for the manage page');
+      return null;
+    }),
+    portalStylists(rt, 'Could not read the stylists for the manage page'),
+  ]);
+  return { maxAdvanceDays, stylists };
 }
 
 /**
@@ -289,8 +319,15 @@ export async function loadPortalPage(
   };
 }
 
-/** The stylists a child card can name as preferred, in the business's order. */
-async function portalStylists(rt: BookingRuntime): Promise<Array<{ id: string; name: string }>> {
+/**
+ * The stylists a child card can name as preferred (and the manage page's
+ * «anyone» can land on), in the business's order. `failure` is the log line
+ * when they cannot be read.
+ */
+async function portalStylists(
+  rt: BookingRuntime,
+  failure = 'Could not read the stylists for the portal'
+): Promise<Array<{ id: string; name: string }>> {
   try {
     return (await rt.catalogue.cachedResources())
       .map(rt.dto.toBookingResourceDto)
@@ -298,7 +335,7 @@ async function portalStylists(rt: BookingRuntime): Promise<Array<{ id: string; n
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((resource) => ({ id: resource.id, name: stylistDisplayName(resource.name) }));
   } catch (error) {
-    rt.logger.warn({ err: error }, 'Could not read the stylists for the portal');
+    rt.logger.warn({ err: error }, failure);
     return [];
   }
 }

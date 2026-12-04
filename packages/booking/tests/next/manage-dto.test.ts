@@ -48,7 +48,16 @@ describe('toManageDto', () => {
       rescheduleWindowHours: 12,
       canCancel: true,
       canReschedule: false,
+      multiServiceVisit: false,
     });
+  });
+
+  it('says a visit with several services is one, and reads an older engine’s silence as no', () => {
+    expect(toManageDto({ ...SUMMARY, multi_service_visit: true } as never)?.multiServiceVisit).toBe(
+      true
+    );
+    const { multi_service_visit: _absent, ...older } = { ...SUMMARY, multi_service_visit: true };
+    expect(toManageDto(older as never)?.multiServiceVisit).toBe(false);
   });
 
   it('has no booking without a readable start', () => {
