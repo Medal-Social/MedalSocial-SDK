@@ -40,7 +40,12 @@ import {
 } from 'react';
 import { fill, fillParts, labelText } from '../core/labels';
 import { SELF_KEY, type WizardPerson, type WizardState, type WizardStep } from '../core/machine';
-import type { RestoreTarget, RestoreVisit } from '../core/restore-gate';
+import {
+  RESTORE_GUESTS_MAX,
+  type RestoreGuests,
+  type RestoreTarget,
+  type RestoreVisit,
+} from '../core/restore-gate';
 import type { BookingServiceDto } from '../core/types';
 import { visitServicesOf } from '../core/visit';
 import type { PortalActions } from './actions';
@@ -339,6 +344,7 @@ function BookingWizardShell(props: BookingWizardProps) {
     if (!restore.hydrated) return;
     rootRef.current?.removeAttribute('data-restoring');
     rootRef.current?.removeAttribute('data-restore-visit');
+    rootRef.current?.removeAttribute('data-restore-guests');
     rootRef.current?.setAttribute('data-hydrated', '');
   }, [restore.hydrated]);
 
@@ -363,6 +369,8 @@ function BookingWizardShell(props: BookingWizardProps) {
     gated: accountGated,
     recap: !accountGated && kit.config.screens.recap,
     loginRow: loginOffered && !kit.config.account.required && booking.login.arrivedAs === null,
+    familyChips: (booking.login.guardian?.family.length ?? 0) > 0,
+    maxPeople: kit.config.party.maxPeople,
   };
   const restoreSkeleton = (target: RestoreTarget) => (
     <RestoreSkeleton
@@ -373,6 +381,8 @@ function BookingWizardShell(props: BookingWizardProps) {
       // Known in the browser; the server's copy draws every shape, for the
       // gate script's `data-restore-visit` to pick.
       visit={restore.hydrated ? restore.visit : null}
+      // Likewise the details form's guest seats (`data-restore-guests`).
+      guests={restore.hydrated ? (restore.guests ?? 0) : null}
       text={labelText(labels['wizard.restoring'])}
     />
   );
@@ -1198,6 +1208,10 @@ interface DetailsSkeletonShape {
   recap: boolean;
   /** The login row's line («Har du konto? Logg inn» or «Logget inn»). */
   loginRow: boolean;
+  /** A logged-in parent with saved children: each guest seat's family chips. */
+  familyChips: boolean;
+  /** `party.maxPeople`: the most guest seats the server's copy may need. */
+  maxPeople: number;
 }
 
 /** Every `RestoreVisit`, for the server's copy of the time skeleton. */
@@ -1216,6 +1230,81 @@ const VISIT_SHOWN: Readonly<Record<RestoreVisit, string>> = {
   'party-surcharge': 'hidden group-data-[restore-visit=party-surcharge]:block',
 };
 
+/**
+ * The class that shows guest seat `n`'s fieldset (1-based) when the gate
+ * script's `data-restore-guests` lists `n` — literal, for Tailwind.
+ */
+const GUEST_SHOWN: readonly string[] = [
+  'hidden group-data-[restore-guests~=1]:block',
+  'hidden group-data-[restore-guests~=2]:block',
+  'hidden group-data-[restore-guests~=3]:block',
+  'hidden group-data-[restore-guests~=4]:block',
+  'hidden group-data-[restore-guests~=5]:block',
+  'hidden group-data-[restore-guests~=6]:block',
+];
+/** The class that shows the lone line's bare guest fields. */
+const GUEST_SOLO_SHOWN = 'hidden group-data-[restore-guests=solo]:block';
+
+/**
+ * One guest seat's name and birth year as meda's `DetailsScreen` draws them:
+ * the family chips' row for a parent with saved children, then the two
+ * fields side by side — in a bordered fieldset with the line's legend when
+ * the visit has more than one line.
+ */
+function GuestFieldsSkeleton({ fieldset, chips }: { fieldset: boolean; chips: boolean }) {
+  const fields = (
+    <div className="space-y-3">
+      {chips && <Bar className="h-8 w-40 rounded-full" />}
+      <div className="grid grid-cols-[1fr_7rem] gap-3">
+        <FieldSkeleton />
+        <FieldSkeleton />
+      </div>
+    </div>
+  );
+  return fieldset ? (
+    <fieldset
+      data-testid="restore-skeleton-guest"
+      className="space-y-2 rounded-lg border border-border px-5 py-4"
+    >
+      <legend className="px-1">
+        <Bar className="h-5 w-28" />
+      </legend>
+      {fields}
+    </fieldset>
+  ) : (
+    <div data-testid="restore-skeleton-guest">{fields}</div>
+  );
+}
+
+/**
+ * The details form's guest seats: the known count's own (in the browser), or
+ * the server's copy of every count it may be, each shown by the gate script's
+ * `data-restore-guests`.
+ */
+function guestSeatsSkeleton(guests: RestoreGuests | null, details: DetailsSkeletonShape) {
+  const chips = details.familyChips;
+  if (guests === 'solo') return <GuestFieldsSkeleton fieldset={false} chips={chips} />;
+  if (guests !== null) {
+    return Array.from({ length: guests }, (_, index) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders; the index is the identity
+      <GuestFieldsSkeleton key={index} fieldset chips={chips} />
+    ));
+  }
+  const seats = details.maxPeople > 1 ? Math.min(details.maxPeople, RESTORE_GUESTS_MAX) : 0;
+  return (
+    <>
+      <div className={GUEST_SOLO_SHOWN}>
+        <GuestFieldsSkeleton fieldset={false} chips={chips} />
+      </div>
+      {GUEST_SHOWN.slice(0, seats).map((shown) => (
+        <div key={shown} className={shown}>
+          <GuestFieldsSkeleton fieldset chips={chips} />
+        </div>
+      ))}
+    </>
+  );
+}
+
 /** The time step's skeleton for a restored visit of the given shape. */
 function visitTimeSkeleton(kit: BookingKit, days: number, visit: RestoreVisit) {
   return (
@@ -1231,6 +1320,7 @@ function RestoreSkeleton({
   days,
   details,
   visit,
+  guests,
   text,
 }: {
   target: RestoreTarget;
@@ -1239,6 +1329,8 @@ function RestoreSkeleton({
   details: DetailsSkeletonShape;
   /** The visit's shape when known (in the browser); `null` draws each, for the gate to pick. */
   visit: RestoreVisit | null;
+  /** The details form's guest seats when known (in the browser); `null` draws each, for the gate to pick. */
+  guests: RestoreGuests | null;
   text: string;
 }) {
   let screen: ReactNode;
@@ -1301,6 +1393,8 @@ function RestoreSkeleton({
             <Bar className="h-8 w-56 md:h-9" />
             <FieldSkeleton slot={2} />
             <FieldSkeleton />
+            {/* Each seat step 1 did not name: its name and birth year. */}
+            {guestSeatsSkeleton(guests, details)}
             {/* The e-mail: its help line and the line kept for its error. */}
             <FieldSkeleton slot={2} />
             <FieldSkeleton box="h-[6.5rem]" />
