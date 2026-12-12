@@ -35,6 +35,8 @@ export interface WizardLabels {
   'wizard.step.details': BookingLabel;
   /** Announced while a stored booking is read back after a reload. */
   'wizard.restoring': BookingLabel;
+  /** The accessible name of the wizard alert's close button. */
+  'wizard.alert.dismiss': BookingLabel;
   /** The openings could not be read: lead, linked phone (`{phone}`), unlinked phone, end. */
   'wizard.slotsUnavailable.lead': BookingLabel;
   'wizard.slotsUnavailable.call': BookingLabel;
@@ -130,6 +132,7 @@ export const WIZARD_LABELS_NB: WizardLabels = {
   'wizard.step.when': 'Når',
   'wizard.step.details': 'Bekreft',
   'wizard.restoring': 'Henter bestillingen din …',
+  'wizard.alert.dismiss': 'Lukk',
   'wizard.slotsUnavailable.lead': 'Vi får ikke hentet ledige tider akkurat nå – ',
   'wizard.slotsUnavailable.call': ['ring oss på ', '{phone}'],
   'wizard.slotsUnavailable.callAria': 'Ring oss på {phone}',
@@ -181,6 +184,7 @@ export const WIZARD_LABELS_EN: WizardLabels = {
   'wizard.step.when': 'When',
   'wizard.step.details': 'Confirm',
   'wizard.restoring': 'Fetching your booking …',
+  'wizard.alert.dismiss': 'Close',
   'wizard.slotsUnavailable.lead': 'We cannot read the free times right now – ',
   'wizard.slotsUnavailable.call': ['call us on ', '{phone}'],
   'wizard.slotsUnavailable.callAria': 'Call us on {phone}',

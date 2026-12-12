@@ -456,6 +456,14 @@ describe('wizard machine', () => {
     expect(reduce(failed, { type: 'setContact', field: 'name', value: 'Kari' }).error).toBeNull();
   });
 
+  it('closes the error notice without moving anything else', () => {
+    const failed = reduce(fullState(), { type: 'submitFailed', error: 'upstreamError' });
+    const closed = reduce(failed, { type: 'dismissError' });
+    expect(closed).toEqual({ ...failed, error: null });
+    // Nothing to close: the same object, so React re-renders nothing.
+    expect(reduce(closed, { type: 'dismissError' })).toBe(closed);
+  });
+
   // Invisible until the progress dots become tappable, and a real booking bug
   // the moment they are: a slot chosen for a 30-minute Gutteklipp is not a slot
   // for a 45-minute Dameklipp, and nothing else in the state says so.

@@ -2,9 +2,47 @@ import { ATTEMPT_TTL_MS, attemptStorageKey } from './attempt-store';
 import { DRAFT_MAX_AGE_MS, draftStorageKey } from './draft-store';
 
 /**
- * Whether this tab's storage holds something the booking wizard's mount effect
- * will restore — a confirmation, a submission still owed an answer, or (behind
- * `?resume=1`) a Vipps draft — read WITHOUT consuming or minting anything.
+ * The screen the booking wizard's mount effect is about to restore:
+ * - `confirmation` — a remembered confirmation;
+ * - `pending` — a submission still owed an answer. Its replay lands on the
+ *   confirmation when the booking went through, but on the wizard when it
+ *   fails or is refused, so this names no screen: the skeleton is a neutral
+ *   block either can replace, not a confirmation that may never come;
+ * - `details` — a Vipps draft (behind `?resume=1`) that had a time picked;
+ * - `when` — a Vipps draft without one, or one the restore must re-time;
+ * - `null` — nothing to restore.
+ *
+ * `details` is a prediction from storage alone. The draft's lines past
+ * `party.maxPeople` are checked here (they cost the draft its time, so it
+ * lands on `when`); the rest of `fitDraft` and `restoreExtras` need the
+ * catalogue — a service's `maxPerBooking` lowered, a second grown-up with
+ * the adult stepper off, an extra retired since — and still land on `when`
+ * after a `details` skeleton. Those are rare (the site changed during one
+ * Vipps round trip) and accepted.
+ */
+export type RestoreTarget = 'confirmation' | 'pending' | 'details' | 'when';
+
+/**
+ * The shape of the visit a `when` restore draws, which the time step's
+ * skeleton follows: one person or a party (the «free soon» row is a single
+ * visit's), with or without the weekend-surcharge row.
+ */
+export type RestoreVisit = 'one' | 'party' | 'one-surcharge' | 'party-surcharge';
+
+/** What the gate needs from the site to predict the screen and its shape. */
+export interface RestoreShape {
+  /** `party.maxPeople`: a draft with more lines loses its time (`fitDraft`). */
+  maxPeople: number;
+  /** The bookable services with a weekend surcharge, by id. */
+  surcharged: readonly string[];
+}
+
+/**
+ * What this tab's storage holds for the booking wizard's mount effect to
+ * restore — a confirmation, a submission still owed an answer, or (behind
+ * `?resume=1`) a Vipps draft — read WITHOUT consuming or minting anything, as
+ * the screen it will land on (`RestoreTarget`), so the skeleton held up in
+ * the meantime can have that screen's shape.
  *
  * It mirrors the mount effect's own order and rules (the attempt TTL, the
  * draft's 30-minute window and its future-stamp refusal, a link — «Bestill
@@ -18,14 +56,15 @@ import { DRAFT_MAX_AGE_MS, draftStorageKey } from './draft-store';
  * throws (a stray module reference) surfaces in the tests instead of
  * silently reading as «nothing to restore».
  */
-export function restorePendingInStorage(
+export function restoreTargetInStorage(
   attemptKey: string,
   attemptTtlMs: number,
   draftKey: string,
   draftMaxAgeMs: number,
   prefilled: boolean,
-  resuming: boolean
-): boolean {
+  resuming: boolean,
+  maxPeople = Number.POSITIVE_INFINITY
+): RestoreTarget | null {
   const read = (key: string): Record<string, unknown> | null => {
     try {
       const value = JSON.parse(window.sessionStorage.getItem(key) || 'null');
@@ -41,15 +80,76 @@ export function restorePendingInStorage(
     typeof attempt.nonce === 'string' &&
     typeof attempt.at === 'number' &&
     now - attempt.at <= attemptTtlMs;
-  if (live && attempt.pending !== undefined) return true;
+  if (live && attempt.pending !== undefined) return 'pending';
   // A link outranks a stored confirmation — the mount effect forgets it and
   // carries on — so only an unlinked visit is about to show one.
-  if (live && attempt.confirmed !== undefined && !prefilled) return true;
-  if (!resuming) return false;
+  if (live && attempt.confirmed !== undefined && !prefilled) return 'confirmation';
+  if (!resuming) return null;
   const draft = read(draftKey);
-  if (draft === null || typeof draft.savedAt !== 'number') return false;
+  if (draft === null || typeof draft.savedAt !== 'number') return null;
   const age = now - draft.savedAt;
-  return age >= 0 && age <= draftMaxAgeMs && Array.isArray(draft.items) && draft.items.length > 0;
+  if (age < 0 || age > draftMaxAgeMs || !Array.isArray(draft.items) || draft.items.length === 0) {
+    return null;
+  }
+  // A draft with its time comes back on the details step; without, on the
+  // times — and so does one with more lines than a party may have now, which
+  // `fitDraft` trims and re-times.
+  return typeof draft.startTs === 'number' && draft.items.length <= maxPeople ? 'details' : 'when';
+}
+
+/**
+ * The shape of the visit in this tab's Vipps draft (`RestoreVisit`), for the
+ * skeleton of a `when` restore: a party when more than one of its lines fits
+ * `maxPeople`, and the surcharge row when one of those lines' services (or
+ * extras) is in `surcharged`. Read without consuming anything.
+ *
+ * SELF-CONTAINED ON PURPOSE, like `restoreTargetInStorage`: the gate script
+ * inlines its source.
+ */
+export function restoreVisitInStorage(
+  draftKey: string,
+  maxPeople: number,
+  surcharged: readonly string[]
+): RestoreVisit {
+  let items: unknown[] = [];
+  try {
+    const draft = JSON.parse(window.sessionStorage.getItem(draftKey) || 'null');
+    if (draft !== null && typeof draft === 'object' && Array.isArray(draft.items)) {
+      items = draft.items.slice(0, maxPeople);
+    }
+  } catch {
+    // Unreadable: the plainest shape.
+  }
+  const surcharge = items.some((item) => {
+    if (item === null || typeof item !== 'object') return false;
+    const line = item as { serviceId?: unknown; extraServiceIds?: unknown };
+    const ids = [line.serviceId].concat(
+      Array.isArray(line.extraServiceIds) ? line.extraServiceIds : []
+    );
+    return ids.some((id) => typeof id === 'string' && surcharged.indexOf(id) !== -1);
+  });
+  return `${items.length > 1 ? 'party' : 'one'}${surcharge ? '-surcharge' : ''}` as RestoreVisit;
+}
+
+/** Whether there is anything to restore at all (`restoreTargetInStorage` is not `null`). */
+export function restorePendingInStorage(
+  attemptKey: string,
+  attemptTtlMs: number,
+  draftKey: string,
+  draftMaxAgeMs: number,
+  prefilled: boolean,
+  resuming: boolean
+): boolean {
+  return (
+    restoreTargetInStorage(
+      attemptKey,
+      attemptTtlMs,
+      draftKey,
+      draftMaxAgeMs,
+      prefilled,
+      resuming
+    ) !== null
+  );
 }
 
 /**
@@ -57,8 +157,9 @@ export function restorePendingInStorage(
  *
  * The server cannot see this tab's storage, so it always renders step 1 — and
  * hydration must match it. This runs while the HTML is parsed, before first
- * paint, and marks the wizard root `data-restoring` when there is something to
- * restore; CSS then hides step 1 behind the skeleton until React takes over.
+ * paint, and marks the wizard root `data-restoring="<target>"` when there is
+ * something to restore; CSS then hides step 1 behind that screen's skeleton
+ * until React takes over.
  * If React never takes over, a timer lifts the mark after
  * `RESTORE_FALLBACK_MS`. The expression evaluates to the check's answer, which is what lets a test
  * tell «nothing to restore» from «the script broke».
@@ -92,33 +193,51 @@ function restoreGateScript(
   namespace: string,
   rootId: string,
   prefilled: boolean,
-  resuming: boolean
+  resuming: boolean,
+  shape?: RestoreShape
 ): string {
+  const draftKey = draftStorageKey(namespace);
   const args = [
     attemptStorageKey(namespace),
     ATTEMPT_TTL_MS,
-    draftStorageKey(namespace),
+    draftKey,
     DRAFT_MAX_AGE_MS,
     prefilled,
     resuming,
+    ...(shape ? [shape.maxPeople] : []),
   ].map(scriptLiteral);
   const id = scriptLiteral(rootId);
+  // A `when` restore also names its visit's shape (`data-restore-visit`), for
+  // the time skeleton to follow.
+  const visit = shape
+    ? `if(t==='when')r.setAttribute('data-restore-visit',(${restoreVisitInStorage.toString()})(${[draftKey, shape.maxPeople, shape.surcharged].map(scriptLiteral).join(',')}));`
+    : '';
   // The fallback: if React has not taken the root over (`data-hydrated`)
   // within RESTORE_FALLBACK_MS — a script error, a stalled bundle — step 1 is
   // shown again rather than a skeleton for ever.
-  return `(function(){var on=(${restorePendingInStorage.toString()})(${args.join(',')});if(on){var r=document.getElementById(${id});if(r){r.setAttribute('data-restoring','');setTimeout(function(){var n=document.getElementById(${id});if(n&&!n.hasAttribute('data-hydrated'))n.removeAttribute('data-restoring')},${RESTORE_FALLBACK_MS})}}return on})()`;
+  return `(function(){var t=(${restoreTargetInStorage.toString()})(${args.join(',')});var on=t!==null;if(on){var r=document.getElementById(${id});if(r){r.setAttribute('data-restoring',t);${visit}setTimeout(function(){var n=document.getElementById(${id});if(n&&!n.hasAttribute('data-hydrated'))n.removeAttribute('data-restoring')},${RESTORE_FALLBACK_MS})}}return on})()`;
 }
 
 export interface RestoreGate {
   restorePendingInStorage: typeof restorePendingInStorage;
-  restoreGateScript(rootId: string, prefilled: boolean, resuming: boolean): string;
+  restoreTargetInStorage: typeof restoreTargetInStorage;
+  restoreVisitInStorage: typeof restoreVisitInStorage;
+  /** `shape` lets the script predict the screen and the visit's shape more closely. */
+  restoreGateScript(
+    rootId: string,
+    prefilled: boolean,
+    resuming: boolean,
+    shape?: RestoreShape
+  ): string;
 }
 
 /** The gate for the stores under `namespace` (see `createStores`). */
 export function createRestoreGate(namespace: string): RestoreGate {
   return {
     restorePendingInStorage,
-    restoreGateScript: (rootId, prefilled, resuming) =>
-      restoreGateScript(namespace, rootId, prefilled, resuming),
+    restoreTargetInStorage,
+    restoreVisitInStorage,
+    restoreGateScript: (rootId, prefilled, resuming, shape) =>
+      restoreGateScript(namespace, rootId, prefilled, resuming, shape),
   };
 }
