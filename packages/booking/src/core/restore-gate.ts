@@ -29,12 +29,34 @@ export type RestoreTarget = 'confirmation' | 'pending' | 'details' | 'when';
  */
 export type RestoreVisit = 'one' | 'party' | 'one-surcharge' | 'party-surcharge';
 
+/**
+ * The seats a `details` restore asks a name and birth year for — every seat
+ * step 1 did not already name (meda's `DetailsScreen` skips `self`, `adult`
+ * and a saved child's `p:`/`n:` chair), which the details skeleton reserves:
+ * - `0` — none;
+ * - `'solo'` — the visit's only line, drawn as bare fields (no fieldset);
+ * - `n` — that many lines of a party, each in its own fieldset.
+ */
+export type RestoreGuests = number | 'solo';
+
+/**
+ * The most guest fieldsets the server's copy of the details skeleton ships
+ * (each hidden until the gate script's `data-restore-guests` lists it); a
+ * larger party reserves this many.
+ */
+export const RESTORE_GUESTS_MAX = 6;
+
 /** What the gate needs from the site to predict the screen and its shape. */
 export interface RestoreShape {
   /** `party.maxPeople`: a draft with more lines loses its time (`fitDraft`). */
   maxPeople: number;
   /** The bookable services with a weekend surcharge, by id. */
   surcharged: readonly string[];
+  /**
+   * The logged-in parent's saved children's `personId`s, whose lines a restore
+   * reseats on their own (named) chairs; `null` (or absent) when nobody is.
+   */
+  family?: readonly string[] | null;
 }
 
 /**
@@ -131,6 +153,63 @@ export function restoreVisitInStorage(
   return `${items.length > 1 ? 'party' : 'one'}${surcharge ? '-surcharge' : ''}` as RestoreVisit;
 }
 
+/**
+ * The seats of this tab's Vipps draft that a `details` restore asks a name
+ * and birth year for (`RestoreGuests`), for the details skeleton. Mirrors the
+ * restore's seating: the lines that fit `maxPeople`; a child's line on a
+ * guest chair (`guest:n`) unless the logged-in parent's `family` has its
+ * `personId` (reseated on that child, once per child); a grown-up's on
+ * `self`/`adult` for the first and `adult:n` after it, which meda asks again.
+ * A draft without adult flags seats every line as a child. Read without
+ * consuming anything.
+ *
+ * SELF-CONTAINED ON PURPOSE, like `restoreTargetInStorage`: the gate script
+ * inlines its source.
+ */
+export function restoreGuestsInStorage(
+  draftKey: string,
+  maxPeople: number,
+  family: readonly string[] | null
+): RestoreGuests {
+  let items: unknown[] = [];
+  try {
+    const draft = JSON.parse(window.sessionStorage.getItem(draftKey) || 'null');
+    if (draft !== null && typeof draft === 'object' && Array.isArray(draft.items)) {
+      items = draft.items.slice(0, maxPeople);
+    }
+  } catch {
+    // Unreadable: no seats to reserve.
+  }
+  const lines = items.map((item): { adult?: unknown; personId?: unknown } =>
+    item !== null && typeof item === 'object' ? item : {}
+  );
+  const flagged = lines.every((line) => typeof line.adult === 'boolean');
+  const reseated: string[] = [];
+  let adults = 0;
+  let guests = 0;
+  for (const line of lines) {
+    if (flagged && line.adult === true) {
+      adults += 1;
+      if (adults > 1) guests += 1;
+      continue;
+    }
+    const id = line.personId;
+    if (
+      family !== null &&
+      line.adult !== true &&
+      typeof id === 'string' &&
+      id.length > 0 &&
+      family.indexOf(id) !== -1 &&
+      reseated.indexOf(id) === -1
+    ) {
+      reseated.push(id);
+      continue;
+    }
+    guests += 1;
+  }
+  return guests === 1 && lines.length === 1 ? 'solo' : guests;
+}
+
 /** Whether there is anything to restore at all (`restoreTargetInStorage` is not `null`). */
 export function restorePendingInStorage(
   attemptKey: string,
@@ -212,17 +291,24 @@ function restoreGateScript(
   const visit = shape
     ? `if(t==='when')r.setAttribute('data-restore-visit',(${restoreVisitInStorage.toString()})(${[draftKey, shape.maxPeople, shape.surcharged].map(scriptLiteral).join(',')}));`
     : '';
+  // A `details` restore lists the seats that ask for a name and birth year
+  // (`data-restore-guests`: `solo`, or `1 2 …` up to RESTORE_GUESTS_MAX), so
+  // the form skeleton reserves their room.
+  const guests = shape
+    ? `if(t==='details'){var g=(${restoreGuestsInStorage.toString()})(${[draftKey, shape.maxPeople, shape.family ?? null].map(scriptLiteral).join(',')}),s=[];if(g==='solo')s.push(g);else for(var i=1;i<=g&&i<=${RESTORE_GUESTS_MAX};i++)s.push(i);r.setAttribute('data-restore-guests',s.join(' '))}`
+    : '';
   // The fallback: if React has not taken the root over (`data-hydrated`)
   // within RESTORE_FALLBACK_MS — a script error, a stalled bundle — step 1 is
   // shown again rather than a skeleton for ever.
-  return `(function(){var t=(${restoreTargetInStorage.toString()})(${args.join(',')});var on=t!==null;if(on){var r=document.getElementById(${id});if(r){r.setAttribute('data-restoring',t);${visit}setTimeout(function(){var n=document.getElementById(${id});if(n&&!n.hasAttribute('data-hydrated'))n.removeAttribute('data-restoring')},${RESTORE_FALLBACK_MS})}}return on})()`;
+  return `(function(){var t=(${restoreTargetInStorage.toString()})(${args.join(',')});var on=t!==null;if(on){var r=document.getElementById(${id});if(r){r.setAttribute('data-restoring',t);${visit}${guests}setTimeout(function(){var n=document.getElementById(${id});if(n&&!n.hasAttribute('data-hydrated'))n.removeAttribute('data-restoring')},${RESTORE_FALLBACK_MS})}}return on})()`;
 }
 
 export interface RestoreGate {
   restorePendingInStorage: typeof restorePendingInStorage;
   restoreTargetInStorage: typeof restoreTargetInStorage;
   restoreVisitInStorage: typeof restoreVisitInStorage;
-  /** `shape` lets the script predict the screen and the visit's shape more closely. */
+  restoreGuestsInStorage: typeof restoreGuestsInStorage;
+  /** `shape` lets the script predict the screen, the visit's shape and the guest seats. */
   restoreGateScript(
     rootId: string,
     prefilled: boolean,
@@ -237,6 +323,7 @@ export function createRestoreGate(namespace: string): RestoreGate {
     restorePendingInStorage,
     restoreTargetInStorage,
     restoreVisitInStorage,
+    restoreGuestsInStorage,
     restoreGateScript: (rootId, prefilled, resuming, shape) =>
       restoreGateScript(namespace, rootId, prefilled, resuming, shape),
   };

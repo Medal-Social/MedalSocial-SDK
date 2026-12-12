@@ -764,6 +764,142 @@ describe('BookingWizard — the restore gate', () => {
     }
   });
 
+  /** A timed Vipps draft of the given lines (`adult` flags), back behind `?resume=1`. */
+  function stashTimedDraft(adults: boolean[]) {
+    stashDraft({
+      items: adults.map((adult) => ({
+        serviceId: GUTTEKLIPP.id,
+        bookedForName: null,
+        bookedForBirthYear: null,
+        adult,
+      })),
+      resourceId: SARA.id,
+      partyMode: 'sequential',
+      startTs: osloTs(2, 13),
+      resolvedResourceId: SARA.id,
+      partyResourceIds: null,
+    });
+    location.search = '?resume=1';
+  }
+
+  function packageWizard(props: Partial<Parameters<typeof PackageWizard>[0]> = {}) {
+    return (
+      <PackageWizard
+        config={resolveBookingConfig(PARITY_CONFIG)}
+        labels={TEST_LABELS}
+        seed={{ services: [GUTTEKLIPP], resources: [SARA], fromTs: NOW }}
+        rangeDays={7}
+        {...props}
+      />
+    );
+  }
+
+  it('ships the details form’s guest seats for every count, and the gate names how many', () => {
+    stubApi();
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(packageWizard());
+    document.body.append(host);
+    const form = host.querySelector(
+      '[data-restore-target="details"] [data-testid="restore-skeleton-form"]'
+    ) as HTMLElement;
+    const guests = [...form.querySelectorAll('[data-testid="restore-skeleton-guest"]')];
+    // The lone line's bare fields, then one fieldset per seat of a party of three.
+    expect(guests.map((node) => node.tagName)).toEqual(['DIV', 'FIELDSET', 'FIELDSET', 'FIELDSET']);
+    expect(guests[0]?.parentElement).toHaveClass(
+      'hidden',
+      'group-data-[restore-guests=solo]:block'
+    );
+    // Seat n shows when the gate's list names it.
+    expect(guests[1]?.parentElement).toHaveClass('hidden', 'group-data-[restore-guests~=1]:block');
+    expect(guests[3]?.parentElement).toHaveClass('hidden', 'group-data-[restore-guests~=3]:block');
+    // Between the name and the e-mail, as the form draws them.
+    const fields = [...form.children];
+    expect(fields.indexOf(guests[0]?.parentElement as Element)).toBe(3);
+
+    // One person per booking: only the lone line's fields.
+    const solo = document.createElement('div');
+    solo.innerHTML = renderToString(
+      packageWizard({
+        config: resolveBookingConfig({
+          ...PARITY_CONFIG,
+          party: { ...PARITY_CONFIG.party, maxPeople: 1 },
+        }),
+      })
+    );
+    expect(
+      [...solo.querySelectorAll('[data-testid="restore-skeleton-guest"]')].map((n) => n.tagName)
+    ).toEqual(['DIV']);
+    // A parent with saved children: each seat's row of family chips over its fields.
+    const chips = document.createElement('div');
+    chips.innerHTML = renderToString(
+      packageWizard({
+        guardian: {
+          firstName: 'Test',
+          lastName: 'Forelder',
+          email: 'forelder@example.com',
+          phone: '+47 400 00 000',
+          family: [{ name: 'Barn', birthYear: 2018, personId: 'p1' }],
+        },
+      })
+    );
+    const seat = chips.querySelector('[data-testid="restore-skeleton-guest"]');
+    expect(seat?.querySelector('.rounded-full')).not.toBeNull();
+    expect(guests[0]?.querySelector('.rounded-full')).toBeNull();
+
+    // A grown-up and two children, back from Vipps with their hour.
+    stashTimedDraft([true, false, false]);
+    host.innerHTML = renderToString(packageWizard());
+    const script = host.querySelector('script')?.textContent ?? '';
+    expect(new Function(`return ${script}`)()).toBe(true);
+    const root = host.querySelector('#booking-wizard');
+    expect(root).toHaveAttribute('data-restoring', 'details');
+    expect(root).toHaveAttribute('data-restore-guests', '1 2');
+    host.remove();
+  });
+
+  /**
+   * The guest seats the browser's details skeleton reserved, and the
+   * fieldsets of the form that replaced it. The skeleton is up for one commit
+   * only, so the page React first appends is copied as it lands.
+   */
+  async function reservedInTheBrowser(adults: boolean[]) {
+    stubApi();
+    stashTimedDraft(adults);
+    const container = document.createElement('div');
+    document.body.append(container);
+    const landed: Node[] = [];
+    const append = container.appendChild.bind(container);
+    vi.spyOn(container, 'appendChild').mockImplementation(<T extends Node>(node: T): T => {
+      landed.push(node.cloneNode(true));
+      return append(node);
+    });
+    const view = render(packageWizard(), { container });
+    await screen.findByRole('heading', { name: 'Nesten ferdig!' });
+    const skeleton = landed
+      .flatMap((node) => (node instanceof Element ? [...node.querySelectorAll('*')] : []))
+      .find((node) => node.getAttribute('data-restore-target') === 'details');
+    expect(skeleton).toBeDefined();
+    const reserved = [
+      ...(skeleton?.querySelectorAll('[data-testid="restore-skeleton-guest"]') ?? []),
+    ].map((node) => node.tagName);
+    const fieldsets = container.querySelectorAll('fieldset').length;
+    view.unmount();
+    container.remove();
+    window.sessionStorage.clear();
+    return { reserved, fieldsets };
+  }
+
+  it('draws the restored party’s own guest seats in the browser, as many as the form asks', async () => {
+    // A grown-up («Voksen», asked nothing) and two children, each in a fieldset.
+    expect(await reservedInTheBrowser([true, false, false])).toEqual({
+      reserved: ['FIELDSET', 'FIELDSET'],
+      fieldsets: 2,
+    });
+    // A lone child: the bare fields, no fieldset. A lone grown-up: nothing.
+    expect(await reservedInTheBrowser([false])).toEqual({ reserved: ['DIV'], fieldsets: 0 });
+    expect(await reservedInTheBrowser([true])).toEqual({ reserved: [], fieldsets: 0 });
+  });
+
   it('leaves the server’s step 1 visible when there is nothing to restore', () => {
     stubApi();
     const host = document.createElement('div');
