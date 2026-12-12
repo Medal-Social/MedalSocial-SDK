@@ -461,6 +461,8 @@ export type WizardAction =
       error: Exclude<NonNullable<WizardState['error']>, 'slotTaken' | 'maxParty'>;
     }
   | { type: 'goToStep'; step: WizardStep }
+  /** The visitor closed the error notice: nothing else moves. */
+  | { type: 'dismissError' }
   | { type: 'setContact'; field: keyof WizardState['contact']; value: string }
   /**
    * The two answers about the child, written onto the line item they belong to.
@@ -1672,6 +1674,9 @@ export function createWizard(config: WizardConfig): Wizard {
         // the identical reference also means React re-renders nothing.
         if (!reachable(state, action.step)) return state;
         return { ...state, step: action.step, error: null };
+
+      case 'dismissError':
+        return state.error === null ? state : { ...state, error: null };
 
       case 'setContact':
         return {

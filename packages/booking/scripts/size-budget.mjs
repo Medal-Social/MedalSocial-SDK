@@ -86,7 +86,11 @@ const BUDGETS = [
     // the booking, kept beside a released nonce): measured 17.38 KB.
     // Raised 17.5 → 17.6 KB for `screens.manageMoveFurther` and the manage
     // page's multi-service flag: measured 17.51 KB.
-    gzipBytes: 17.6 * 1024,
+    // Raised 17.6 → 18.0 KB for the review round: the restore gate names a pending replay (a neutral
+    // skeleton), the visit's shape for the time skeleton (`restoreVisitInStorage`,
+    // one hidden skeleton per shape) and the party limit; the details skeleton
+    // draws the account gate, recap and login row; the alert gets a close button. Measured 17.80 KB.
+    gzipBytes: 18.0 * 1024,
   },
   {
     // What a booking page's browser bundle pulls in: the wizard and its rules.
@@ -154,7 +158,16 @@ const BUDGETS = [
     // with the booking): measured 23.19 KB.
     // Raised 23.3 → 23.4 KB for the ad source (`adSource`, checked and sent with
     // the booking, kept beside a released nonce): measured 23.22 KB.
-    gzipBytes: 23.4 * 1024,
+    // Raised 23.4 → 23.9 KB for the layout-shift round: the restore gate
+    // holds the skeleton of the screen it lands on (confirmation, details
+    // or times) instead of one shape for all, the wizard alert sits over
+    // the page, and the time skeleton gets the step's own shape props.
+    // Measured 23.74 KB.
+    // Raised 23.9 → 24.4 KB for the review round: the restore gate names a pending replay (a neutral
+    // skeleton), the visit's shape for the time skeleton (`restoreVisitInStorage`,
+    // one hidden skeleton per shape) and the party limit; the details skeleton
+    // draws the account gate, recap and login row; the alert gets a close button. Measured 24.26 KB.
+    gzipBytes: 24.4 * 1024,
   },
   {
     // The same page with the `/core` code it uses. Not in the plan's table:
@@ -197,7 +210,16 @@ const BUDGETS = [
     // with the booking): measured 32.89 KB.
     // Raised 33.0 → 33.2 KB for the ad source (`adSource`, checked and sent with
     // the booking, kept beside a released nonce): measured 32.99 KB.
-    gzipBytes: 33.2 * 1024,
+    // Raised 33.2 → 33.9 KB for the layout-shift round: the restore gate
+    // holds the skeleton of the screen it lands on (confirmation, details
+    // or times) instead of one shape for all, the wizard alert sits over
+    // the page, and the time skeleton gets the step's own shape props.
+    // Measured 33.70 KB.
+    // Raised 33.9 → 34.6 KB for the review round: the restore gate names a pending replay (a neutral
+    // skeleton), the visit's shape for the time skeleton (`restoreVisitInStorage`,
+    // one hidden skeleton per shape) and the party limit; the details skeleton
+    // draws the account gate, recap and login row; the alert gets a close button. Measured 34.43 KB.
+    gzipBytes: 34.6 * 1024,
   },
   {
     // The booking page's own entries, whole: a bundler that keeps a
@@ -248,7 +270,16 @@ const BUDGETS = [
     // with the booking): measured 23.32 KB.
     // Raised 23.4 → 23.5 KB for the ad source (`adSource`, checked and sent with
     // the booking, kept beside a released nonce): measured 23.35 KB.
-    gzipBytes: 23.5 * 1024,
+    // Raised 23.5 → 24.0 KB for the layout-shift round: the restore gate
+    // holds the skeleton of the screen it lands on (confirmation, details
+    // or times) instead of one shape for all, the wizard alert sits over
+    // the page, and the time skeleton gets the step's own shape props.
+    // Measured 23.88 KB.
+    // Raised 24.0 → 24.5 KB for the review round: the restore gate names a pending replay (a neutral
+    // skeleton), the visit's shape for the time skeleton (`restoreVisitInStorage`,
+    // one hidden skeleton per shape) and the party limit; the details skeleton
+    // draws the account gate, recap and login row; the alert gets a close button. Measured 24.38 KB.
+    gzipBytes: 24.5 * 1024,
   },
   {
     // Raised 24.5 → 24.8 KB for the #181 review round: the hook's code above
@@ -289,7 +320,16 @@ const BUDGETS = [
     // with the booking): measured 32.95 KB.
     // Raised 33.0 → 33.2 KB for the ad source (`adSource`, checked and sent with
     // the booking, kept beside a released nonce): measured 33.04 KB.
-    gzipBytes: 33.2 * 1024,
+    // Raised 33.2 → 33.9 KB for the layout-shift round: the restore gate
+    // holds the skeleton of the screen it lands on (confirmation, details
+    // or times) instead of one shape for all, the wizard alert sits over
+    // the page, and the time skeleton gets the step's own shape props.
+    // Measured 33.77 KB.
+    // Raised 33.9 → 34.7 KB for the review round: the restore gate names a pending replay (a neutral
+    // skeleton), the visit's shape for the time skeleton (`restoreVisitInStorage`,
+    // one hidden skeleton per shape) and the party limit; the details skeleton
+    // draws the account gate, recap and login row; the alert gets a close button. Measured 34.52 KB.
+    gzipBytes: 34.7 * 1024,
   },
   {
     // Everything `/react` exports, manage page and portal included. Raised
@@ -348,7 +388,16 @@ const BUDGETS = [
     // multi-service sentence, and their nb + en copy). The booking page's
     // budgets above do not move — the manage page is not on that path.
     // Measured 31.37 KB.
-    gzipBytes: 31.5 * 1024,
+    // Raised 31.5 → 32.1 KB for the layout-shift round: the restore gate
+    // holds the skeleton of the screen it lands on (confirmation, details
+    // or times) instead of one shape for all, the wizard alert sits over
+    // the page, and the time skeleton gets the step's own shape props.
+    // Measured 31.97 KB.
+    // Raised 32.1 → 32.7 KB for the review round: the restore gate names a pending replay (a neutral
+    // skeleton), the visit's shape for the time skeleton (`restoreVisitInStorage`,
+    // one hidden skeleton per shape) and the party limit; the details skeleton
+    // draws the account gate, recap and login row; the alert gets a close button. Measured 32.52 KB.
+    gzipBytes: 32.7 * 1024,
   },
 ];
 
