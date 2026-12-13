@@ -758,7 +758,7 @@ any paginated call the SDK does not wrap yet.</p>
 </code><button type="button">Copy</button></pre>
 
 <h2 id="runtime-support" class="tsd-anchor-link">Runtime Support<a href="#runtime-support" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>Node.js 22+ (see <code>engines.node</code>; the unit suite runs on 22 and 24 in CI) and modern browsers. Uses native <code>fetch</code> — no polyfills required. The client itself only needs <code>fetch</code>, <code>AbortController</code>, <code>WritableStream</code> and Web Crypto, but Node 20 reached end-of-life in April 2026 and the SDK's own toolchain (pnpm 11, <code>changesets</code>, <code>secretlint</code>, <code>lint-staged</code>) needs 22.13+, so 22 is the floor the SDK certifies.</p>
+<p>Node.js 22+ (see <code>engines.node</code>; the unit suite runs on 22 and 24 in CI) and modern browsers. Uses native <code>fetch</code> — no polyfills required. The client itself only needs <code>fetch</code>, <code>AbortController</code>, <code>WritableStream</code> and Web Crypto, but Node 20 reached end-of-life in April 2026 and the SDK's own toolchain (<code>changesets</code>, <code>secretlint</code>, <code>lint-staged</code>) needs 22, so 22 is the floor the SDK certifies.</p>
 <p>The individual helpers only need Web Crypto and <code>fetch</code>, so they also run on Deno, Bun and Cloudflare Workers.</p>
 <h2 id="license" class="tsd-anchor-link">License<a href="#license" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>Apache-2.0</p>
