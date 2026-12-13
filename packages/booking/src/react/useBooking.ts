@@ -47,7 +47,12 @@ import {
 import { firstOpeningPerResource } from '../core/next-available';
 import { type PartySlot, type SlotsByService, slotKeysFor } from '../core/party-slots';
 import { stripVippsReturn, vippsConfirmFrom } from '../core/portal/vipps-return';
-import type { RestoreShape, RestoreTarget, RestoreVisit } from '../core/restore-gate';
+import type {
+  RestoreGuests,
+  RestoreShape,
+  RestoreTarget,
+  RestoreVisit,
+} from '../core/restore-gate';
 import type {
   BookingDayDto,
   BookingFamilyMember,
@@ -636,8 +641,13 @@ export function useBooking(options: UseBookingOptions) {
       surcharged: services
         .filter((service) => service.bookableOnline && service.weekendSurchargePct > 0)
         .map((service) => service.id),
+      // Who is logged in at mount is who the restore reseats saved children for.
+      family:
+        arrivedAs === null
+          ? null
+          : arrivedAs.family.flatMap((child) => (child.personId ? [child.personId] : [])),
     }),
-    [config.party.maxPeople, services]
+    [config.party.maxPeople, services, arrivedAs]
   );
   // The screen a restore will land on, so the skeleton held up meanwhile has
   // its shape — and for the times, the shape of the visit coming back.
@@ -661,6 +671,15 @@ export function useBooking(options: UseBookingOptions) {
           kit.drafts.DRAFT_STORAGE_KEY,
           restoreShape.maxPeople,
           restoreShape.surcharged
+        )
+      : null
+  );
+  const [restoreGuests] = useState<RestoreGuests | null>(() =>
+    restoreTarget === 'details'
+      ? kit.restoreGate.restoreGuestsInStorage(
+          kit.drafts.DRAFT_STORAGE_KEY,
+          restoreShape.maxPeople,
+          restoreShape.family ?? null
         )
       : null
   );
@@ -2454,6 +2473,7 @@ export function useBooking(options: UseBookingOptions) {
       restoring,
       target: restoreTarget,
       visit: restoreVisit,
+      guests: restoreGuests,
       shape: restoreShape,
       linked,
       resuming,

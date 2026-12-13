@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createRestoreGate,
   RESTORE_FALLBACK_MS,
+  RESTORE_GUESTS_MAX,
+  restoreGuestsInStorage,
   restorePendingInStorage,
   restoreTargetInStorage,
   restoreVisitInStorage,
@@ -22,6 +24,10 @@ const detached = new Function(`return (${restoreTargetInStorage.toString()})`)()
 const detachedVisit = new Function(`return (${restoreVisitInStorage.toString()})`)() as (
   ...args: Parameters<typeof restoreVisitInStorage>
 ) => ReturnType<typeof restoreVisitInStorage>;
+
+const detachedGuests = new Function(`return (${restoreGuestsInStorage.toString()})`)() as (
+  ...args: Parameters<typeof restoreGuestsInStorage>
+) => ReturnType<typeof restoreGuestsInStorage>;
 
 const ATTEMPT = 'test:attempt';
 const DRAFT = 'test:draft';
@@ -183,7 +189,121 @@ describe('restoreVisitInStorage, detached from its module', () => {
   });
 });
 
+describe('restoreGuestsInStorage, detached from its module', () => {
+  /** The detached copy's answer, which the module's own copy must agree with. */
+  const guests = (maxPeople = 3, family: string[] | null = null) => {
+    const answer = detachedGuests(DRAFT, maxPeople, family);
+    expect(restoreGuestsInStorage(DRAFT, maxPeople, family)).toBe(answer);
+    return answer;
+  };
+  const draft = (items: unknown) =>
+    window.sessionStorage.setItem(DRAFT, JSON.stringify({ savedAt: NOW, items }));
+  const child = (personId?: string) => ({ serviceId: 'a', adult: false, personId });
+  const adult = { serviceId: 'a', adult: true };
+
+  it('reserves nothing for an empty or unreadable tab', () => {
+    expect(guests()).toBe(0);
+    window.sessionStorage.setItem(DRAFT, '{not json');
+    expect(guests()).toBe(0);
+    draft('not a list');
+    expect(guests()).toBe(0);
+  });
+
+  it('asks a lone child line bare, and a party’s children each in a fieldset', () => {
+    draft([child()]);
+    expect(guests()).toBe('solo');
+    draft([child(), child()]);
+    expect(guests()).toBe(2);
+    // Only the lines that fit the party.
+    expect(guests(1)).toBe('solo');
+  });
+
+  it('asks nothing of the first grown-up, but asks the second again (`adult:2`)', () => {
+    draft([adult]);
+    expect(guests()).toBe(0);
+    draft([adult, child()]);
+    expect(guests()).toBe(1);
+    draft([adult, adult]);
+    expect(guests()).toBe(1);
+    draft([adult, adult, child()]);
+    expect(guests()).toBe(2);
+  });
+
+  it('seats every line of a draft without adult flags as a child', () => {
+    draft([{ serviceId: 'a' }, { serviceId: 'a', adult: true }]);
+    expect(guests()).toBe(2);
+    draft([null]);
+    expect(guests()).toBe('solo');
+  });
+
+  it('leaves a logged-in parent’s saved child out, once per child', () => {
+    draft([child('p1'), child('p2')]);
+    expect(guests(3, ['p1', 'p2'])).toBe(0);
+    expect(guests(3, ['p1'])).toBe(1);
+    // Nobody logged in: their chairs wait as guests.
+    expect(guests(3, null)).toBe(2);
+    // The same child twice: the second line keeps its guest chair.
+    draft([child('p1'), child('p1'), adult]);
+    expect(guests(3, ['p1'])).toBe(1);
+    // A grown-up's line is never a saved child's.
+    draft([adult, { ...adult, personId: 'p1' }]);
+    expect(guests(3, ['p1'])).toBe(1);
+    // … nor, in a draft without flags, one marked grown-up.
+    draft([{ serviceId: 'a', adult: true, personId: 'p1' }, { serviceId: 'a' }]);
+    expect(guests(3, ['p1'])).toBe(2);
+  });
+});
+
 describe('restoreGateScript', () => {
+  it('names a details restore’s guest seats when the site passes its shape', () => {
+    const root = document.createElement('div');
+    root.id = 'gate-root';
+    document.body.append(root);
+    const timed = (items: unknown[]) =>
+      window.sessionStorage.setItem(
+        'demo:booking:draft',
+        JSON.stringify({ savedAt: NOW, items, startTs: NOW + 86_400_000 })
+      );
+    const run = (shape?: Parameters<typeof restoreGateScript>[3]) =>
+      new Function(`return ${restoreGateScript('gate-root', false, true, shape)}`)();
+    const line = (personId?: string) => ({ serviceId: 'a', adult: false, personId });
+
+    timed([line('p1'), line(), line()]);
+    expect(run({ maxPeople: 3, surcharged: [], family: ['p1'] })).toBe(true);
+    expect(root).toHaveAttribute('data-restoring', 'details');
+    expect(root).toHaveAttribute('data-restore-guests', '1 2');
+    expect(root).not.toHaveAttribute('data-restore-visit');
+
+    timed([line()]);
+    run({ maxPeople: 3, surcharged: [] });
+    expect(root).toHaveAttribute('data-restore-guests', 'solo');
+
+    // A lone grown-up is asked nothing: an empty list.
+    timed([{ serviceId: 'a', adult: true }]);
+    run({ maxPeople: 3, surcharged: [] });
+    expect(root).toHaveAttribute('data-restore-guests', '');
+
+    // A party past the server's copy reserves as many as it ships.
+    const many = RESTORE_GUESTS_MAX + 2;
+    timed(Array.from({ length: many }, () => line()));
+    run({ maxPeople: many, surcharged: [] });
+    expect(root).toHaveAttribute(
+      'data-restore-guests',
+      Array.from({ length: RESTORE_GUESTS_MAX }, (_, index) => index + 1).join(' ')
+    );
+
+    // A `when` restore, or no shape: no guest attribute.
+    root.removeAttribute('data-restore-guests');
+    timed([line(), line(), line()]);
+    run({ maxPeople: 2, surcharged: [] });
+    expect(root).toHaveAttribute('data-restoring', 'when');
+    expect(root).not.toHaveAttribute('data-restore-guests');
+    run();
+    expect(root).toHaveAttribute('data-restoring', 'details');
+    expect(root).not.toHaveAttribute('data-restore-guests');
+    root.remove();
+  });
+
   it('names a time restore’s visit shape when the site passes its shape', () => {
     const root = document.createElement('div');
     root.id = 'gate-root';
