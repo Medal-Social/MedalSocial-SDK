@@ -26,6 +26,11 @@ allowBuilds:
   # arrives as an optional dependency; the install script is not needed.
   workerd: false
 
+# A version must be three days old before it is installed. A fresh security
+# fix goes in minimumReleaseAgeExclude with its advisory id and date, never a
+# shorter window.
+minimumReleaseAge: 4320
+
 # First-party: meda is released from Medal-Social/meda; the booking package
 # tracks its booking screens release by release, inside the age window.
 minimumReleaseAgeExclude:
