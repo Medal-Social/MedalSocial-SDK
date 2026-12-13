@@ -1469,7 +1469,7 @@ pnpm openapi:check
 
 ## Runtime Support
 
-Node.js 22+ (see `engines.node`; the unit suite runs on 22 and 24 in CI) and modern browsers. Uses native `fetch` — no polyfills required. The client itself only needs `fetch`, `AbortController`, `WritableStream` and Web Crypto, but Node 20 reached end-of-life in April 2026 and the SDK's own toolchain (pnpm 11, `changesets`, `secretlint`, `lint-staged`) needs 22.13+, so 22 is the floor the SDK certifies.
+Node.js 22+ (see `engines.node`; the unit suite runs on 22 and 24 in CI) and modern browsers. Uses native `fetch` — no polyfills required. The client itself only needs `fetch`, `AbortController`, `WritableStream` and Web Crypto, but Node 20 reached end-of-life in April 2026 and the SDK's own toolchain (`changesets`, `secretlint`, `lint-staged`) needs 22, so 22 is the floor the SDK certifies.
 
 The individual helpers only need Web Crypto and `fetch`, so they also run on Deno, Bun and Cloudflare Workers.
 
