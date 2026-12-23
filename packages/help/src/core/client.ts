@@ -38,6 +38,7 @@ export type Help = {
 
 const API = 'https://io.medalsocial.com/api/help/v1';
 const RETRY_MS = 30_000;
+const MISSING_MS = 600_000;
 const MAX_COPIES = 500;
 const MAX_REMEMBERED = 5000;
 /** The addresses an article can have. Medal is not asked for others. */
@@ -78,6 +79,8 @@ export function createHelp({
   const copies = new Map<string, { version: number; answer: HelpAnswer<unknown> }>();
   /** Addresses with nothing there in this version. Apart, so that they push out no copy. */
   const missing = new Set<string>();
+  /** Forgotten after a while also in the same version: Medal can close a help center for a moment. */
+  let missingUntil = 0;
   /** Null in it: Medal was asked and did not say. */
   let version: { value: Version; readAt: number } | null = null;
   /** Addresses whose answer was not usable, and when to ask for them again. */
@@ -159,7 +162,10 @@ export function createHelp({
     } catch {
       // Asked again in 30 seconds. Until then the one we know.
     }
-    if (value !== before) missing.clear();
+    if (value !== before || Date.now() > missingUntil) {
+      missing.clear();
+      missingUntil = Date.now() + MISSING_MS;
+    }
     // Turned off: its texts must not live on in the copies.
     if (value === 'off') {
       copies.clear();

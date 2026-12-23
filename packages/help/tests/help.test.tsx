@@ -249,6 +249,17 @@ describe('reading from Medal', () => {
     expect(await late).toEqual({ status: 'missing' });
     expect(await help.article('nb', 'new')).toMatchObject({ status: 'found' });
   });
+  it('asks again after ten minutes, also in the same version', async () => {
+    vi.useFakeTimers();
+    const { help, state } = medal();
+    const path = 'start-here/glossary';
+    await help.index('nb');
+    state.off = true;
+    expect(await help.article('nb', path)).toEqual({ status: 'missing' });
+    state.off = false;
+    vi.advanceTimersByTime(601_000);
+    expect(await help.article('nb', path)).toMatchObject({ status: 'found' });
+  });
   it('remembers only so many of them', async () => {
     const { help, state, asked } = medal();
     state.gone = true;
