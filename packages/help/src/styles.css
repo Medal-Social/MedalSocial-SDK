@@ -50,6 +50,9 @@
   font-size: 0.9em;
   margin-block: 0.25em 0;
 }
+.mh figure {
+  margin-inline: 0;
+}
 .mh img {
   block-size: auto;
   border-radius: var(--_radius);

@@ -41,6 +41,8 @@ function medal() {
     off: false,
     failing: false,
     broken: '',
+    proxy: false,
+    stalled: false,
   };
   const onError = vi.fn();
   const asked: string[] = [];
@@ -48,6 +50,9 @@ function medal() {
     const url = new URL(String(input));
     asked.push(url.pathname.split('/').pop() + url.search);
     if (state.down) throw new Error('down');
+    if (state.proxy) return new Response('<h1>Not found</h1>', { status: 404 });
+    if (state.stalled)
+      return new Response(new ReadableStream({ pull: (c) => c.error(new Error('stalled')) }));
     if (state.failing) return Response.json({ error: 'unavailable' }, { status: 503 });
     if (state.broken && url.pathname.endsWith(state.broken)) return Response.json({});
     if (state.off) return Response.json({ error: 'not_found' }, { status: 404 });
@@ -55,7 +60,7 @@ function medal() {
     if (url.pathname.endsWith('/index')) return Response.json(index);
     if (url.pathname.endsWith('/search')) return Response.json({ results: [] });
     if (state.gone) return Response.json({ error: 'not_found' }, { status: 404 });
-    if (url.searchParams.get('slug') === 'A b')
+    if (url.searchParams.get('slug') === 'a/b/c/d/e')
       return Response.json({ error: 'slug' }, { status: 400 });
     if (url.searchParams.get('slug') === 'old')
       return Response.json({ movedTo: 'start-here/glossary' });
@@ -108,7 +113,7 @@ describe('reading from Medal', () => {
     vi.advanceTimersByTime(31_000);
     expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'missing' });
     state.down = true;
-    expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'unavailable' });
+    expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'missing' });
   });
   it('shows nothing after the help center was turned off, also when Medal is away', async () => {
     vi.useFakeTimers();
@@ -125,8 +130,53 @@ describe('reading from Medal', () => {
     expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'unavailable' });
   });
   it('answers missing for an address no article can have', async () => {
-    const { help } = medal();
-    expect(await getHelp(help, { locale: 'nb', path: 'A b' })).toEqual({ kind: 'missing' });
+    const { help, asked } = medal();
+    expect(await getHelp(help, { locale: 'nb', path: 'a/b/c/d/e' })).toEqual({ kind: 'missing' });
+    const before = asked.length;
+    expect(await getHelp(help, { locale: 'nb', path: 'wp-login.php' })).toEqual({
+      kind: 'missing',
+    });
+    expect(asked).toHaveLength(before);
+  });
+  it('asks once in a version for an address with nothing there', async () => {
+    vi.useFakeTimers();
+    const { help, state, asked } = medal();
+    state.gone = true;
+    expect(await help.article('nb', 'new')).toEqual({ status: 'missing' });
+    const before = asked.length;
+    expect(await help.article('nb', 'new')).toEqual({ status: 'missing' });
+    expect(asked).toHaveLength(before);
+    // Nothing was published: only the version is asked for again.
+    vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', 'new')).toEqual({ status: 'missing' });
+    expect(asked.slice(before)).toEqual([expect.stringContaining('version')]);
+    Object.assign(state, { gone: false, version: 2 });
+    vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', 'new')).toMatchObject({ status: 'found' });
+  });
+  it('remembers only so many of them', async () => {
+    const { help, state, asked } = medal();
+    state.gone = true;
+    for (let n = 0; n <= 5000; n++) await help.article('nb', `a${n}`);
+    const before = asked.length;
+    await help.article('nb', 'a0');
+    expect(asked).toHaveLength(before + 1);
+  });
+  it('keeps its copies when a 404 is not from Medal', async () => {
+    vi.useFakeTimers();
+    const { help, state, onError } = medal();
+    await help.article('nb', 'start-here/glossary');
+    state.proxy = true;
+    vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', 'start-here/glossary')).toMatchObject({ status: 'found' });
+    expect(onError).toHaveBeenCalled();
+  });
+  it('waits before it asks again when an answer stops half way', async () => {
+    const { help, state, asked } = medal();
+    state.stalled = true;
+    expect(await help.article('nb', 'x')).toEqual({ status: 'unavailable' });
+    expect(await help.article('nb', 'x')).toEqual({ status: 'unavailable' });
+    expect(asked).toHaveLength(1);
   });
   it('takes an error from Medal as no answer', async () => {
     const { help, state } = medal();
@@ -391,6 +441,12 @@ describe('drawing', () => {
     expect(html).toContain('<summary>Gratis?</summary>');
     expect(html).toContain('23. desember 2026');
     expect(html).toContain('<b>Ask</b>');
+    // 23 December in UTC, already the 24th in Oslo.
+    const late = { ...article, updatedAt: Date.UTC(2026, 11, 23, 23, 30) };
+    const oslo = createHelp({ key: 'k', timeZone: 'Europe/Oslo' });
+    expect(renderToStaticMarkup(<HelpArticle help={oslo} article={late} />)).toContain(
+      '24. desember 2026'
+    );
     const center = renderToStaticMarkup(<HelpCenter help={help} index={index} />);
     expect(center).toContain('Start her');
     expect(center).toContain(helpWords('nb').other);

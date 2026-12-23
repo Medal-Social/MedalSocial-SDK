@@ -133,7 +133,9 @@ export function HelpArticle({
       <p className="mh-updated">
         {w.updated}{' '}
         <time dateTime={updated.toISOString()}>
-          {new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(updated)}
+          {new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: help.timeZone }).format(
+            updated
+          )}
         </time>
       </p>
       {after}
