@@ -1,0 +1,117 @@
+/*
+ * Everything sits inside .mh and takes the site's own font and colours. Set
+ * --mh-accent, --mh-muted, --mh-line, --mh-soft, --mh-radius or --mh-width
+ * anywhere above it to change more.
+ */
+.mh {
+  --_accent: var(--mh-accent, currentColor);
+  --_muted: var(--mh-muted, color-mix(in srgb, currentColor 72%, transparent));
+  --_line: var(--mh-line, color-mix(in srgb, currentColor 22%, transparent));
+  --_soft: var(--mh-soft, color-mix(in srgb, currentColor 7%, transparent));
+  --_radius: var(--mh-radius, 0.75rem);
+  max-inline-size: var(--mh-width, 44rem);
+  margin-inline: auto;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.mh a {
+  color: var(--_accent);
+  text-underline-offset: 0.2em;
+}
+.mh :is(h2, h3, h4) {
+  line-height: 1.25;
+  margin-block: 2em 0.5em;
+  scroll-margin-block-start: 6rem;
+}
+.mh :is(p, ul, ol, figure, pre, details, .mh-table) {
+  margin-block: 0 1em;
+}
+.mh ul {
+  list-style: disc;
+}
+.mh ol {
+  list-style: decimal;
+}
+.mh :is(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+.mh .mh-entries {
+  list-style: none;
+  padding: 0;
+}
+.mh .mh-entries > li {
+  border-block-end: 1px solid var(--_line);
+  padding-block: 0.9em;
+}
+.mh .mh-entries p,
+.mh .mh-updated,
+.mh figcaption {
+  color: var(--_muted);
+  font-size: 0.9em;
+  margin-block: 0.25em 0;
+}
+.mh img {
+  block-size: auto;
+  border-radius: var(--_radius);
+  max-inline-size: 100%;
+}
+.mh pre {
+  background: var(--_soft);
+  border-radius: var(--_radius);
+  direction: ltr;
+  overflow-x: auto;
+  padding: 1em;
+  text-align: start;
+}
+.mh .mh-table {
+  overflow-x: auto;
+}
+.mh table {
+  border-collapse: collapse;
+}
+.mh :is(th, td) {
+  border: 1px solid var(--_line);
+  padding: 0.5em 0.75em;
+  text-align: start;
+  vertical-align: top;
+}
+.mh details {
+  border-block-end: 1px solid var(--_line);
+  padding-block: 0.75em;
+}
+.mh summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.mh-search {
+  display: flex;
+  gap: 0.5rem;
+  margin-block: 1rem 2rem;
+}
+.mh-search input {
+  border: 1px solid var(--_line);
+  border-radius: var(--_radius);
+  background: transparent;
+  color: inherit;
+  flex: 1;
+  /* 16px or more: a phone does not zoom in. */
+  font: inherit;
+  font-size: max(1rem, 16px);
+  min-block-size: 2.75rem;
+  min-inline-size: 0;
+  padding-inline: 0.9rem;
+}
+.mh-search button {
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: var(--_radius);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  min-block-size: 2.75rem;
+  padding-inline: 1.1rem;
+}
+.mh :is(a, button, input, summary):focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: 2px;
+}

@@ -15,6 +15,7 @@ and is never published.
 | `@medalsocial/sdk` | `packages/sdk` | npm (provenance) + JSR |
 | `@medalsocial/booking` | `packages/booking` | npm only (provenance); published since 0.1.0, pre-1.0 — current version in `packages/booking/package.json` / its CHANGELOG |
 | `@medalsocial/ordering` | `packages/ordering` | npm only (provenance); published since #285 (npm latest 0.0.1) |
+| `@medalsocial/help` | `packages/help` | npm only (provenance); not published yet |
 
 - **Root = shared tooling.** Biome, knip, commitlint, secretlint (with the
   repo-wide `scripts/secretlint-repo.mjs` / `secretlint-staged.mjs`), Husky,
@@ -114,6 +115,14 @@ and is never published.
   0.1.0) and is released like booking: every user-facing ordering change
   gets a changeset, and it is published by the release workflow through npm
   trusted publishing.
+- **`@medalsocial/help`** shows a business's help articles on its website.
+  ESM-only, unbundled, entries `./core` (reads Medal's public help API, keeps
+  the last good answer, addresses, metadata), `./react` (server-drawn: no
+  `'use client'` and no hooks, checked by `verify:paths`) and `./styles.css`
+  (all inside `.mh`, set through `--mh-*`). It does not depend on
+  `@medalsocial/sdk`: the API needs a public key only. Guarded like ordering:
+  Biome `noRestrictedImports` on `/core`, `verify:paths` on the built entries,
+  `size:budget`, `guard-publish` and the hashed `tests/core/denylist.test.ts`.
 - The published tarball must not change when files move around the workspace:
   compare `npm pack --dry-run --json` file lists and `package.json#exports`
   before and after, and the `jsr publish --dry-run` file set.
