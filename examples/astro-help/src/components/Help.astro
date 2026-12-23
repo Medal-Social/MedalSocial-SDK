@@ -1,0 +1,48 @@
+---
+import "@medalsocial/help/styles.css";
+import {
+  articleData,
+  articleMeta,
+  dataScript,
+  type HelpLocale,
+  type HelpPage,
+  helpWords,
+} from "@medalsocial/help/core";
+import { HelpArticle, HelpCenter } from "@medalsocial/help/react";
+import { help } from "../lib/help";
+
+type Props = { page: HelpPage; locale: HelpLocale };
+const { page, locale } = Astro.props;
+const words = helpWords(locale);
+const meta = page.kind === "article" ? articleMeta(help, page.article) : null;
+---
+<html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>{meta?.title ?? words.helpCenter}</title>
+    {meta && <meta name="description" content={meta.description} />}
+    {meta && <link rel="canonical" href={meta.canonical} />}
+    {meta && Object.entries(meta.languages).map(([lang, href]) => (
+      <link rel="alternate" hreflang={lang} href={href} />
+    ))}
+    {page.kind === 'article' && articleData(help, page.article).map((data) => (
+      <script is:inline type="application/ld+json" set:html={dataScript(data)} />
+    ))}
+  </head>
+  <body>
+    <main>
+      {page.kind === 'article' && <HelpArticle help={help} article={page.article} />}
+      {page.kind === 'center' && <HelpCenter help={help} index={page.index} />}
+      {page.kind === 'missing' && <p>404</p>}
+      {page.kind === 'unavailable' && <p>503</p>}
+      {page.kind === 'search' && (
+        <HelpCenter
+          help={help}
+          index={{ locale, sections: [], articles: [] }}
+          search={{ words: page.words, results: page.results }}
+        />
+      )}
+    </main>
+  </body>
+</html>
