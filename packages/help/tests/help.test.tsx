@@ -117,7 +117,7 @@ describe('reading from Medal', () => {
   });
   it('shows nothing after the help center was turned off, also when Medal is away', async () => {
     vi.useFakeTimers();
-    const { help, state } = medal();
+    const { help, state, asked } = medal();
     await help.article('nb', 'start-here/glossary');
     state.off = true;
     vi.advanceTimersByTime(31_000);
@@ -126,8 +126,12 @@ describe('reading from Medal', () => {
     });
     expect(await getHelp(help, { locale: 'nb' })).toEqual({ kind: 'missing' });
     expect(await getHelp(help, { locale: 'nb', words: 'a' })).toEqual({ kind: 'missing' });
+    // Remembered as well: no question for each page.
+    const before = asked.length;
+    expect(await help.article('nb', 'other')).toEqual({ status: 'missing' });
+    expect(asked).toHaveLength(before);
     state.down = true;
-    expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'unavailable' });
+    expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'missing' });
   });
   it('answers missing for an address no article can have', async () => {
     const { help, asked } = medal();
@@ -152,6 +156,32 @@ describe('reading from Medal', () => {
     expect(asked.slice(before)).toEqual([expect.stringContaining('version')]);
     Object.assign(state, { gone: false, version: 2 });
     vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', 'new')).toMatchObject({ status: 'found' });
+  });
+  it('asks for the version once for pages drawn at the same time', async () => {
+    const { help, asked } = medal();
+    await Promise.all([help.article('nb', 'a'), help.article('nb', 'b'), help.index('nb')]);
+    expect(asked.filter((path) => path.startsWith('version'))).toHaveLength(1);
+  });
+  it('does not remember a late answer against a newer version', async () => {
+    vi.useFakeTimers();
+    let answerLate: (response: Response) => void = () => {};
+    let version = 1;
+    const send = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/version')) return Response.json({ version });
+      if (url.includes('/index')) return Response.json(index);
+      if (url.includes('v=1')) return await new Promise<Response>((done) => (answerLate = done));
+      return Response.json({ article });
+    });
+    const help = createHelp({ key: 'k', fetch: send });
+    const late = help.article('nb', 'new');
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    version = 2;
+    vi.advanceTimersByTime(31_000);
+    await help.index('nb');
+    answerLate(Response.json({ error: 'not_found' }, { status: 404 }));
+    expect(await late).toEqual({ status: 'missing' });
     expect(await help.article('nb', 'new')).toMatchObject({ status: 'found' });
   });
   it('remembers only so many of them', async () => {

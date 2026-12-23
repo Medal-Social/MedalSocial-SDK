@@ -16,6 +16,7 @@
 }
 .mh a {
   color: var(--_accent);
+  text-decoration-line: underline;
   text-underline-offset: 0.2em;
 }
 .mh :is(h2, h3, h4) {

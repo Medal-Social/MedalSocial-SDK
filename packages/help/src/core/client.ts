@@ -43,11 +43,15 @@ const MAX_MISSING = 5000;
 /** The addresses an article can have. Medal is not asked for others. */
 const SLUG = /^[a-z0-9]+([/-][a-z0-9]+)*$/;
 
+/** `off`: the help center is turned off. Null: not known, because Medal did not say. */
+type Version = number | 'off' | null;
 type Fields = Record<string, unknown>;
 const isArticle = (a: Fields | undefined) =>
   typeof a?.slug === 'string' &&
   typeof a.title === 'string' &&
   typeof a.updatedAt === 'number' &&
+  typeof a.locale === 'string' &&
+  a.languages instanceof Object &&
   Array.isArray(a.body);
 
 export function createHelp({
@@ -67,7 +71,8 @@ export function createHelp({
   const copies = new Map<string, { version: number; answer: HelpAnswer<unknown> }>();
   /** Addresses with nothing there in this version. Apart, so that they push out no copy. */
   const missing = new Set<string>();
-  let version: { value: number; readAt: number } | null = null;
+  let version: { value: number | 'off'; readAt: number } | null = null;
+  let asking: Promise<Version> | null = null;
   /** Medal is not asked before this time, so that pages do not each wait for it. */
   let awayUntil = 0;
 
@@ -109,27 +114,30 @@ export function createHelp({
   }
   const isAway = () => Date.now() < awayUntil;
 
-  async function currentVersion(): Promise<number | null> {
+  async function readVersion(): Promise<Version> {
     const before = version?.value ?? null;
-    if (isAway() || (version && Date.now() - version.readAt < RETRY_MS)) return before;
+    let value = before;
     try {
       const body = await ask('/version', {}, (b) => Number.isFinite(b.version));
-      if (!body) {
-        // The help center was turned off: its texts must not live on in the copies.
-        copies.clear();
-        missing.clear();
-        version = null;
-        return null;
-      }
-      const value = body.version as number;
-      if (value !== before) missing.clear();
-      version = { value, readAt: Date.now() };
-      return value;
+      value = body ? (body.version as number) : 'off';
     } catch {
       // Asked again in 30 seconds. Until then the one we know.
-      if (before !== null) version = { value: before, readAt: Date.now() };
-      return before;
     }
+    if (value !== before) missing.clear();
+    // Turned off: its texts must not live on in the copies.
+    if (value === 'off') copies.clear();
+    if (value !== null) version = { value, readAt: Date.now() };
+    return value;
+  }
+
+  /** Pages drawn at the same time ask once between them. */
+  function currentVersion(): Promise<Version> | Version {
+    if (isAway() || (version && Date.now() - version.readAt < RETRY_MS))
+      return version?.value ?? null;
+    asking ??= readVersion().finally(() => {
+      asking = null;
+    });
+    return asking;
   }
 
   async function read<T>(
@@ -140,6 +148,7 @@ export function createHelp({
   ): Promise<HelpAnswer<T>> {
     const id = `${path}?${new URLSearchParams(query)}`;
     const now = await currentVersion();
+    if (now === 'off') return { status: 'missing' };
     const copy = copies.get(id) as { version: number; answer: HelpAnswer<T> } | undefined;
     if (copy && copy.version === now) return copy.answer;
     if (missing.has(id)) return { status: 'missing' };
@@ -150,7 +159,8 @@ export function createHelp({
         copies.delete(id);
         if (!body) {
           if (missing.size >= MAX_MISSING) missing.clear();
-          if (now !== null) missing.add(id);
+          // Not when a newer version was read meanwhile: it may be there in that one.
+          if (now !== null && version?.value === now) missing.add(id);
           return { status: 'missing' };
         }
         const answer = open(body as never);
