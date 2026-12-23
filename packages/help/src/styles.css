@@ -64,6 +64,8 @@
   text-align: start;
 }
 .mh .mh-table {
+  /* Whole words, so that a wide table scrolls instead of being squeezed. */
+  overflow-wrap: break-word;
   overflow-x: auto;
 }
 .mh table {

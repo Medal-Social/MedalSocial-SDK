@@ -17,6 +17,10 @@ const page = await getHelp(help, { locale: 'en', path: 'start-here/hours' });
 `page.kind` is `center`, `search`, `article`, `moved` (send a 301 to `page.to`), `missing` (404) or
 `unavailable` (503: Medal did not answer and there is no earlier copy).
 
+When Medal does not answer, the site shows the last copy it read and asks again after 30 seconds. Pass
+`onError: (error, path) => …` to `createHelp` to log it. For a help center at the root of its own
+domain, set `basePath: '/'`.
+
 ```tsx
 import '@medalsocial/help/styles.css';
 import { HelpArticle, HelpCenter } from '@medalsocial/help/react';

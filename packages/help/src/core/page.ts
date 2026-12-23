@@ -28,9 +28,9 @@ export async function getHelp(
   }
   if (words.trim()) {
     const answer = await help.search(locale, words);
-    return answer.status === 'found'
-      ? { kind: 'search', words: words.trim(), results: answer.data }
-      : { kind: 'unavailable' };
+    if (answer.status === 'found')
+      return { kind: 'search', words: words.trim(), results: answer.data };
+    return { kind: answer.status === 'missing' ? 'missing' : 'unavailable' };
   }
   const answer = await help.index(locale);
   if (answer.status === 'found') return { kind: 'center', index: answer.data };

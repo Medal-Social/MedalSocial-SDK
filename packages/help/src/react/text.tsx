@@ -9,9 +9,18 @@ const TAGS: Record<string, 'strong' | 'em' | 'code' | 'u' | 's'> = {
   'strike-through': 's',
 };
 
+/** A line break in the text is one on the page. */
+function lines(text: string): ReactNode {
+  if (!text.includes('\n')) return text;
+  return text.split('\n').flatMap((line, i) => {
+    // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one text never move
+    return i === 0 ? [line] : [<br key={i} />, line];
+  });
+}
+
 function Words({ spans, links }: { spans: HelpSpan[]; links: HelpLink[] }) {
   return spans.map((span) => {
-    let out: ReactNode = span.text;
+    let out = lines(span.text);
     for (const mark of span.marks ?? []) {
       const Tag = TAGS[mark];
       if (Tag) out = <Tag>{out}</Tag>;
@@ -40,22 +49,45 @@ function Picture({ picture }: { picture: HelpPicture }) {
   );
 }
 
-/** List items that follow each other are one list. A deeper one sits in the item before it. */
-function List({ items }: { items: HelpTextBlock[] }) {
-  const level = items[0]?.level ?? 1;
+type Group<B> = [B, ...B[]];
+const listOf = (block: HelpBlock) =>
+  block._type === 'block' && block.listItem ? block.listItem : null;
+const levelOf = (block: HelpBlock) => (block._type === 'block' && block.level) || 1;
+
+/** List items that follow each other are one list, until the kind changes. Deeper ones go along. */
+function groupsOf<B extends HelpBlock>(blocks: B[]): Group<B>[] {
+  const groups: Group<B>[] = [];
+  for (const block of blocks) {
+    const last = groups.at(-1);
+    const joins =
+      last &&
+      listOf(last[0]) &&
+      listOf(block) &&
+      (listOf(last[0]) === listOf(block) || levelOf(block) > levelOf(last[0]));
+    if (joins) last.push(block);
+    else groups.push([block]);
+  }
+  return groups;
+}
+
+/** A deeper item sits in the item before it. */
+function List({ items }: { items: Group<HelpTextBlock> }) {
+  const level = levelOf(items[0]);
   const own: { item: HelpTextBlock; inside: HelpTextBlock[] }[] = [];
   for (const item of items) {
     const last = own.at(-1);
-    if (last && (item.level ?? 1) > level) last.inside.push(item);
+    if (last && levelOf(item) > level) last.inside.push(item);
     else own.push({ item, inside: [] });
   }
-  const Tag = items[0]?.listItem === 'number' ? 'ol' : 'ul';
+  const Tag = items[0].listItem === 'number' ? 'ol' : 'ul';
   return (
     <Tag>
       {own.map(({ item, inside }) => (
         <li key={item._key}>
           {wordsOf(item)}
-          {inside.length > 0 ? <List items={inside} /> : null}
+          {groupsOf(inside).map((group) => (
+            <List key={group[0]._key} items={group} />
+          ))}
         </li>
       ))}
     </Tag>
@@ -81,7 +113,7 @@ function Block({ block }: { block: HelpBlock }) {
         <details className="mh-question">
           <summary>{block.question}</summary>
           {block.answer.split(/\n{2,}/).map((part) => (
-            <p key={part}>{part}</p>
+            <p key={part}>{lines(part)}</p>
           ))}
         </details>
       );
@@ -112,29 +144,13 @@ function Block({ block }: { block: HelpBlock }) {
   }
 }
 
-const listOf = (block: HelpBlock) =>
-  block._type === 'block' && block.listItem ? block.listItem : null;
-
 /** Draws an article's text. Never runs HTML from it. */
 export function HelpText({ body }: { body: HelpBlock[] }) {
-  const groups: [HelpBlock, ...HelpBlock[]][] = [];
-  for (const block of body) {
-    const last = groups.at(-1);
-    const [first] = last ?? [];
-    const joins =
-      first &&
-      listOf(first) &&
-      listOf(block) &&
-      (listOf(first) === listOf(block) || ((block as HelpTextBlock).level ?? 1) > 1);
-    if (last && joins) last.push(block);
-    else groups.push([block]);
-  }
-  return groups.map((group) => {
-    const [first] = group;
-    return listOf(first) ? (
-      <List key={first._key} items={group as HelpTextBlock[]} />
+  return groupsOf(body).map((group) =>
+    listOf(group[0]) ? (
+      <List key={group[0]._key} items={group as Group<HelpTextBlock>} />
     ) : (
-      <Block key={first._key} block={first} />
-    );
-  });
+      <Block key={group[0]._key} block={group[0]} />
+    )
+  );
 }

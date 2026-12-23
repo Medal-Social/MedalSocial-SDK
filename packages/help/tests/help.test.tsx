@@ -40,13 +40,16 @@ function medal() {
     gone: false,
     off: false,
     failing: false,
+    broken: '',
   };
+  const onError = vi.fn();
   const asked: string[] = [];
   const send = vi.fn(async (input: string | URL | Request) => {
     const url = new URL(String(input));
     asked.push(url.pathname.split('/').pop() + url.search);
     if (state.down) throw new Error('down');
     if (state.failing) return Response.json({ error: 'unavailable' }, { status: 503 });
+    if (state.broken && url.pathname.endsWith(state.broken)) return Response.json({});
     if (state.off) return Response.json({ error: 'not_found' }, { status: 404 });
     if (url.pathname.endsWith('/version')) return Response.json({ version: state.version });
     if (url.pathname.endsWith('/index')) return Response.json(index);
@@ -61,7 +64,13 @@ function medal() {
   return {
     state,
     asked,
-    help: createHelp({ key: 'pk_help_test', origin: 'https://example.com', fetch: send }),
+    onError,
+    help: createHelp({
+      key: 'pk_help_test',
+      origin: 'https://example.com',
+      fetch: send,
+      onError,
+    }),
   };
 }
 
@@ -111,6 +120,7 @@ describe('reading from Medal', () => {
       kind: 'missing',
     });
     expect(await getHelp(help, { locale: 'nb' })).toEqual({ kind: 'missing' });
+    expect(await getHelp(help, { locale: 'nb', words: 'a' })).toEqual({ kind: 'missing' });
     state.down = true;
     expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'unavailable' });
   });
@@ -121,9 +131,71 @@ describe('reading from Medal', () => {
   it('takes an error from Medal as no answer', async () => {
     const { help, state } = medal();
     state.failing = true;
+    expect(await help.search('nb', 'a')).toEqual({ status: 'unavailable' });
     expect(await getHelp(help, { locale: 'nb' })).toEqual({ kind: 'unavailable' });
     expect(await help.search('nb', 'a')).toEqual({ status: 'unavailable' });
     expect(await help.search('nb', ' ')).toEqual({ status: 'found', data: [] });
+  });
+  it('does not make every page wait while Medal is away', async () => {
+    vi.useFakeTimers();
+    const { help, state, asked, onError } = medal();
+    const path = 'start-here/glossary';
+    // A cold start: one question, then none for 30 seconds.
+    state.down = true;
+    expect(await help.article('nb', path)).toEqual({ status: 'unavailable' });
+    expect(await help.article('nb', path)).toEqual({ status: 'unavailable' });
+    expect(asked).toHaveLength(1);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(new Error('down'), '/version');
+    // It comes back, publishes, and goes away before the article is read again.
+    state.down = false;
+    vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', path)).toMatchObject({ status: 'found' });
+    state.version = 2;
+    vi.advanceTimersByTime(31_000);
+    await help.index('nb');
+    state.down = true;
+    expect(await help.article('nb', path)).toMatchObject({ status: 'found' });
+    const before = asked.length;
+    expect(await help.article('nb', path)).toMatchObject({ status: 'found' });
+    expect(asked).toHaveLength(before);
+  });
+  it('keeps reading articles when only the search fails', async () => {
+    const { help, state } = medal();
+    state.down = true;
+    expect(await help.search('nb', 'a')).toEqual({ status: 'unavailable' });
+    state.down = false;
+    expect(await help.index('nb')).toMatchObject({ status: 'found' });
+  });
+  it('does not let an answer without its fields replace a good copy', async () => {
+    vi.useFakeTimers();
+    const { help, state, onError } = medal();
+    const path = 'start-here/glossary';
+    await help.article('nb', path);
+    Object.assign(state, { version: 2, broken: '/article' });
+    vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', path)).toMatchObject({ data: { title: 'Ordliste' } });
+    expect(await getHelp(help, { locale: 'nb', path: 'other' })).toEqual({ kind: 'unavailable' });
+    // One broken article is not Medal being away.
+    expect(await help.index('nb')).toMatchObject({ status: 'found' });
+    state.broken = '/version';
+    vi.advanceTimersByTime(31_000);
+    expect(await help.index('nb')).toMatchObject({ status: 'found' });
+    expect(onError).toHaveBeenLastCalledWith(expect.any(Error), '/version');
+  });
+  it('shows an article also when the list of articles is not there', async () => {
+    const { help, state } = medal();
+    state.broken = '/index';
+    expect(await getHelp(help, { locale: 'nb', path: 'x' })).toMatchObject({
+      kind: 'article',
+      index: null,
+    });
+  });
+  it('reads without a version when only that answer is broken, and keeps no copy', async () => {
+    const { help, state, asked } = medal();
+    state.broken = '/version';
+    expect(await help.index('nb')).toMatchObject({ status: 'found' });
+    expect(await help.index('nb')).toMatchObject({ status: 'found' });
+    expect(asked.filter((path) => path.startsWith('index'))).toHaveLength(2);
   });
   it('keeps at most 500 copies, and drops the oldest', async () => {
     const { help, asked } = medal();
@@ -168,6 +240,25 @@ describe('for search engines', () => {
     expect(dataScript(articleData(help, article))).not.toContain('</script>');
     expect(sitemapEntries(help, index)).toHaveLength(2);
   });
+  it('has no question data without a full question', () => {
+    const body: HelpBlock[] = [{ _type: 'helpQuestion', _key: 'q', question: 'A?', answer: '' }];
+    expect(articleData(help, { ...article, body })).toHaveLength(1);
+    expect(articleData(help, { ...article, body: [] })).toHaveLength(1);
+  });
+  it.each([
+    ['/', '/', '/nb', '/a/b', '/nb/a/b'],
+    ['', '/', '/nb', '/a/b', '/nb/a/b'],
+    ['docs/', '/docs', '/nb/docs', '/docs/a/b', '/nb/docs/a/b'],
+  ])('makes addresses for a help center at "%s"', (basePath, home, nbHome, page, nbPage) => {
+    const at = createHelp({ key: 'k', basePath, origin: 'https://example.com/' });
+    expect([at.href('en'), at.href('nb'), at.href('en', 'a/b'), at.href('nb', 'a/b')]).toEqual([
+      home,
+      nbHome,
+      page,
+      nbPage,
+    ]);
+    expect(at.origin).toBe('https://example.com');
+  });
 });
 
 describe('drawing', () => {
@@ -194,6 +285,30 @@ describe('drawing', () => {
     expect(html).toBe(
       '<ol><li><span>1</span><ul><li><span>a</span></li></ul></li><li><span>2</span></li></ol><ul><li><span>b</span></li></ul>'
     );
+  });
+  it('keeps two kinds apart inside an item too', () => {
+    const html = renderToStaticMarkup(
+      <HelpText
+        body={[
+          t('1', { listItem: 'number' }),
+          t('a', { listItem: 'bullet', level: 2 }),
+          t('b', { listItem: 'number', level: 2 }),
+        ]}
+      />
+    );
+    expect(html).toBe(
+      '<ol><li><span>1</span><ul><li><span>a</span></li></ul><ol><li><span>b</span></li></ol></li></ol>'
+    );
+  });
+  it('keeps line breaks, in a text and in an answer', () => {
+    const answer = 'One\ntwo\n\nThree';
+    const html = renderToStaticMarkup(
+      <HelpText
+        body={[t('Mon\nTue'), { _type: 'helpQuestion', _key: 'q', question: 'Q', answer }]}
+      />
+    );
+    expect(html).toContain('<p><span>Mon<br/>Tue</span></p>');
+    expect(html).toContain('<p>One<br/>two</p><p>Three</p>');
   });
   it('writes text as text, and skips a block it does not know', () => {
     const html = renderToStaticMarkup(
