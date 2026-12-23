@@ -304,6 +304,28 @@ describe('reading from Medal', () => {
     expect(await help.article('nb', path)).toMatchObject({ status: 'found' });
     expect(asked).toHaveLength(before);
   });
+  it('pauses one slow address, and all of them when Medal says it is too much', async () => {
+    let status = 504;
+    const asked: string[] = [];
+    const help = createHelp({
+      key: 'k',
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        asked.push(url.pathname);
+        if (url.pathname.endsWith('/version')) return Response.json({ version: 1 });
+        if (url.searchParams.get('slug') === 'slow') return Response.json({}, { status });
+        return Response.json(index);
+      },
+    });
+    expect(await help.article('nb', 'slow')).toEqual({ status: 'unavailable' });
+    expect(await help.article('nb', 'slow')).toEqual({ status: 'unavailable' });
+    expect(asked).toHaveLength(2);
+    expect(await help.index('nb')).toMatchObject({ status: 'found' });
+    status = 429;
+    vi.useFakeTimers({ now: Date.now() + 31_000 });
+    expect(await help.article('nb', 'slow')).toEqual({ status: 'unavailable' });
+    expect(await help.index('en')).toEqual({ status: 'unavailable' });
+  });
   it('keeps reading articles when only the search fails', async () => {
     const { help, state } = medal();
     state.broken = '/search';
@@ -340,6 +362,8 @@ describe('reading from Medal', () => {
     expect(await help.index('nb')).toMatchObject({ status: 'found' });
     expect(await help.index('nb')).toMatchObject({ status: 'found' });
     expect(asked.filter((path) => path.startsWith('index'))).toHaveLength(2);
+    // The version is asked for again in 30 seconds, not for every page.
+    expect(asked.filter((path) => path.startsWith('version'))).toHaveLength(1);
   });
   it('keeps at most 500 copies, and drops the oldest', async () => {
     const { help, asked } = medal();
@@ -470,12 +494,13 @@ describe('drawing', () => {
     const body = [
       { _type: 'block', _key: 'a', children: [{ _type: 'icon' }, span], markDefs: [{ _key: 'x' }] },
       { _type: 'block', _key: 'b', style: 'new' },
+      { _type: 'block', _key: 'n', children: [span], markDefs: null },
       { _type: 'helpQuestion', _key: 'c', question: 'Q' },
       { _type: 'table', _key: 'd', rows: [{ _key: 'r' }] },
       { _type: 'table', _key: 'e' },
     ] as never;
     expect(renderToStaticMarkup(<HelpText body={body} />)).toBe(
-      `<p><span>Kept</span></p><p></p>${'<div class="mh-table"><table><tbody><tr></tr></tbody></table></div><div class="mh-table"><table><tbody></tbody></table></div>'}`
+      `<p><span>Kept</span></p><p></p><p><span>Kept</span></p>${'<div class="mh-table"><table><tbody><tr></tr></tbody></table></div><div class="mh-table"><table><tbody></tbody></table></div>'}`
     );
   });
   it('draws marks and links', () => {

@@ -26,7 +26,7 @@ const textIn = (spans?: HelpSpan[]) =>
 
 function Words({
   spans,
-  links = [],
+  links,
 }: {
   spans?: HelpSpan[] | undefined;
   links?: HelpLink[] | undefined;
@@ -37,7 +37,7 @@ function Words({
       const Tag = TAGS[mark];
       if (Tag) out = <Tag>{out}</Tag>;
     }
-    const link = links.find((mark) => mark?.href && span.marks?.includes(mark._key));
+    const link = links?.find((mark) => mark?.href && span.marks?.includes(mark._key));
     return <span key={span._key}>{link ? <a href={link.href}>{out}</a> : out}</span>;
   });
 }

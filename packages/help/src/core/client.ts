@@ -78,7 +78,8 @@ export function createHelp({
   const copies = new Map<string, { version: number; answer: HelpAnswer<unknown> }>();
   /** Addresses with nothing there in this version. Apart, so that they push out no copy. */
   const missing = new Set<string>();
-  let version: { value: number | 'off'; readAt: number } | null = null;
+  /** Null in it: Medal was asked and did not say. */
+  let version: { value: Version; readAt: number } | null = null;
   /** Addresses whose answer was not usable, and when to ask for them again. */
   const failed = new Map<string, number>();
   const reading = new Map<string, Promise<HelpAnswer<unknown>>>();
@@ -92,8 +93,6 @@ export function createHelp({
     query: Record<string, string>,
     isUsable: (body: Fields) => boolean
   ): Promise<Fields | null> {
-    // One visitor's search must not stop the articles: searches have a lower limit.
-    const isRead = path !== '/search';
     try {
       const url = `${api}${path}?${new URLSearchParams({ key, ...query })}`;
       // Until there is a whole answer. The text can stop after the headers, too.
@@ -108,7 +107,9 @@ export function createHelp({
         isDown = status === 429 || status > 501;
         body = JSON.parse(text) as Fields;
       } finally {
-        if (isRead) awayUntil = isDown ? Date.now() + RETRY_MS : 0;
+        // One slow article is not Medal being away. Searches have a lower limit of their own.
+        const isForAll = path === '/version' || (path !== '/search' && status === 429);
+        if (isDown && isForAll) awayUntil = Date.now() + RETRY_MS;
       }
       // Only Medal's own words: a 404 from something in between must not drop the copies.
       if (status === 404 && body.error === 'not_found') return null;
@@ -140,7 +141,7 @@ export function createHelp({
       if (before !== 'off')
         onError?.(new Error('Help center turned off, or wrong key'), '/version');
     }
-    if (value !== null) version = { value, readAt: Date.now() };
+    version = { value, readAt: Date.now() };
     return value;
   }
 
