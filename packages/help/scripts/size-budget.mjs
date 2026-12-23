@@ -18,14 +18,16 @@ const EXTERNAL = ['react', 'react/*', 'react-dom', 'react-dom/*'];
 // The size when introduced plus about 15%. Raising one needs a reason in the PR.
 const BUDGETS = [
   {
+    // Measured 1.78 KB.
     name: '@medalsocial/help/core — whole entry',
     contents: "export * from './dist/core/index.mjs';",
-    gzipBytes: 3 * 1024,
+    gzipBytes: 2.1 * 1024,
   },
   {
+    // Measured 2.04 KB.
     name: '@medalsocial/help/react — whole entry',
     contents: "export * from './dist/react/index.mjs';",
-    gzipBytes: 3 * 1024,
+    gzipBytes: 2.4 * 1024,
   },
 ];
 
