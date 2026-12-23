@@ -46,13 +46,30 @@ const SLUG = /^[a-z0-9]+([/-][a-z0-9]+)*$/;
 /** `off`: the help center is turned off. Null: not known, because Medal did not say. */
 type Version = number | 'off' | null;
 type Fields = Record<string, unknown>;
-const isArticle = (a: Fields | undefined) =>
-  typeof a?.slug === 'string' &&
-  typeof a.title === 'string' &&
+const isText = (value: unknown) => typeof value === 'string';
+const all = (value: unknown, isGood: (item: Fields) => boolean) =>
+  Array.isArray(value) && value.every((item) => item instanceof Object && isGood(item));
+const isWords = (spans: unknown, links: unknown) =>
+  all(spans, (span) => isText(span.text)) && all(links, (link) => isText(link.href));
+/** What drawing a block needs. One of a newer kind is skipped there. */
+const isBlock = (b: Fields): boolean => {
+  if (b._type === 'block') return isWords(b.children, b.markDefs);
+  if (b._type === 'helpQuestion') return isText(b.question) && isText(b.answer);
+  if (b._type === 'table')
+    return all(b.rows, (row) => all(row.cells, (cell) => isWords(cell.content, cell.markDefs)));
+  return true;
+};
+const isEntry = (a: Fields) =>
+  isText(a.slug) &&
+  isText(a.title) &&
   typeof a.updatedAt === 'number' &&
-  typeof a.locale === 'string' &&
-  a.languages instanceof Object &&
-  Array.isArray(a.body);
+  a.languages instanceof Object;
+const isIndex = (b: Fields) =>
+  isText(b.locale) && all(b.sections, () => true) && all(b.articles, isEntry);
+const isAnswer = ({ movedTo, article }: Fields) =>
+  movedTo
+    ? isText(movedTo)
+    : all([article], (a) => isEntry(a) && isText(a.locale) && all(a.body, isBlock));
 
 export function createHelp({
   key,
@@ -72,6 +89,7 @@ export function createHelp({
   /** Addresses with nothing there in this version. Apart, so that they push out no copy. */
   const missing = new Set<string>();
   let version: { value: number | 'off'; readAt: number } | null = null;
+  const reading = new Map<string, Promise<HelpAnswer<unknown>>>();
   let asking: Promise<Version> | null = null;
   /** Medal is not asked before this time, so that pages do not each wait for it. */
   let awayUntil = 0;
@@ -125,7 +143,11 @@ export function createHelp({
     }
     if (value !== before) missing.clear();
     // Turned off: its texts must not live on in the copies.
-    if (value === 'off') copies.clear();
+    if (value === 'off') {
+      copies.clear();
+      if (before !== 'off')
+        onError?.(new Error('Help center turned off, or wrong key'), '/version');
+    }
     if (value !== null) version = { value, readAt: Date.now() };
     return value;
   }
@@ -140,6 +162,35 @@ export function createHelp({
     return asking;
   }
 
+  async function fetchCopy(
+    path: string,
+    query: Record<string, string>,
+    id: string,
+    now: number | null,
+    isUsable: (body: Fields) => boolean,
+    open: (body: never) => HelpAnswer<unknown>
+  ): Promise<HelpAnswer<unknown>> {
+    try {
+      const body = await ask(path, now === null ? query : { ...query, v: String(now) }, isUsable);
+      const answer: HelpAnswer<unknown> = body ? open(body as never) : { status: 'missing' };
+      // Kept only while its version is the newest: a late answer is older than what is there.
+      if (now !== null && version?.value === now) {
+        // An article taken down must not live on in the copy.
+        copies.delete(id);
+        if (body) copies.set(id, { version: now, answer });
+        else {
+          if (missing.size >= MAX_MISSING) missing.clear();
+          missing.add(id);
+        }
+        const [oldest] = copies.keys();
+        if (copies.size > MAX_COPIES && oldest !== undefined) copies.delete(oldest);
+      }
+      return answer;
+    } catch {
+      return copies.get(id)?.answer ?? { status: 'unavailable' };
+    }
+  }
+
   async function read<T>(
     path: string,
     query: Record<string, string>,
@@ -148,31 +199,19 @@ export function createHelp({
   ): Promise<HelpAnswer<T>> {
     const id = `${path}?${new URLSearchParams(query)}`;
     const now = await currentVersion();
-    if (now === 'off') return { status: 'missing' };
-    const copy = copies.get(id) as { version: number; answer: HelpAnswer<T> } | undefined;
-    if (copy && copy.version === now) return copy.answer;
-    if (missing.has(id)) return { status: 'missing' };
-    if (!isAway()) {
-      try {
-        const body = await ask(path, now === null ? query : { ...query, v: String(now) }, isUsable);
-        // An article taken down must not live on in the copy.
-        copies.delete(id);
-        if (!body) {
-          if (missing.size >= MAX_MISSING) missing.clear();
-          // Not when a newer version was read meanwhile: it may be there in that one.
-          if (now !== null && version?.value === now) missing.add(id);
-          return { status: 'missing' };
-        }
-        const answer = open(body as never);
-        if (now !== null) copies.set(id, { version: now, answer });
-        const [oldest] = copies.keys();
-        if (copies.size > MAX_COPIES && oldest !== undefined) copies.delete(oldest);
-        return answer;
-      } catch {
-        // Below: the last good copy.
-      }
+    if (now === 'off' || missing.has(id)) return { status: 'missing' };
+    const copy = copies.get(id);
+    let answer: Promise<HelpAnswer<unknown>> | HelpAnswer<unknown> | undefined = copy?.answer;
+    if (copy?.version !== now && !isAway()) {
+      // After a publish, everyone who comes at the same time waits for one answer.
+      const name = `${now} ${id}`;
+      const running =
+        reading.get(name) ??
+        fetchCopy(path, query, id, now, isUsable, open).finally(() => reading.delete(name));
+      reading.set(name, running);
+      answer = running;
     }
-    return copy?.answer ?? { status: 'unavailable' };
+    return ((await answer) ?? { status: 'unavailable' }) as HelpAnswer<T>;
   }
 
   return {
@@ -183,18 +222,13 @@ export function createHelp({
       return `${prefix}${base}${slug ? `/${slug}` : ''}` || '/';
     },
     index: (locale) =>
-      read<HelpIndex>(
-        '/index',
-        { locale },
-        (b) => Array.isArray(b.sections) && Array.isArray(b.articles),
-        (data) => ({ status: 'found', data })
-      ),
+      read<HelpIndex>('/index', { locale }, isIndex, (data) => ({ status: 'found', data })),
     article: async (locale, slug) =>
       SLUG.test(slug)
         ? read<HelpArticleData>(
             '/article',
             { locale, slug },
-            (b) => (b.movedTo ? typeof b.movedTo === 'string' : isArticle(b.article as Fields)),
+            isAnswer,
             (body: { movedTo?: string; article: HelpArticleData }) =>
               body.movedTo
                 ? { status: 'moved', slug: body.movedTo }

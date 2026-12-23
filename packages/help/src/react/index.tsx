@@ -6,8 +6,13 @@ import { HelpText } from './text';
 
 export { HelpText };
 
-type Own = { help: Help; words?: Partial<HelpWords> | undefined };
+type Common = { help: Help; words?: Partial<HelpWords> | undefined };
 const direction = (locale: HelpLocale) => (locale === 'ar' ? 'rtl' : 'ltr');
+
+/** The site's own part. The package's styles do not reach into it. */
+function Own({ children }: { children: ReactNode }) {
+  return children ? <div className="mh-own">{children}</div> : null;
+}
 
 /** A plain form: works without any code in the browser. */
 export function HelpSearch({
@@ -15,7 +20,7 @@ export function HelpSearch({
   locale,
   value,
   words,
-}: Own & { locale: HelpLocale; value?: string | undefined }) {
+}: Common & { locale: HelpLocale; value?: string | undefined }) {
   const w = helpWords(locale, words);
   return (
     <search className="mh" dir={direction(locale)}>
@@ -61,7 +66,7 @@ export function HelpCenter({
   search,
   words,
   children,
-}: Own & {
+}: Common & {
   index: HelpIndex;
   /** Shown instead of the sections after a search. */
   search?: { words: string; results: HelpMatch[] };
@@ -87,7 +92,7 @@ export function HelpCenter({
     <div className="mh mh-center" dir={direction(locale)}>
       <h1>{w.helpCenter}</h1>
       <HelpSearch help={help} locale={locale} value={search?.words} words={words} />
-      {children}
+      <Own>{children}</Own>
       {search ? (
         search.results.length > 0 ? (
           <Entries help={help} locale={locale} entries={search.results} />
@@ -113,7 +118,7 @@ export function HelpArticle({
   words,
   before,
   after,
-}: Own & {
+}: Common & {
   article: HelpArticleData;
   /** The site's own parts, such as share buttons or Ask Pilot. */
   before?: ReactNode;
@@ -128,7 +133,7 @@ export function HelpArticle({
         <a href={help.href(locale)}>{w.helpCenter}</a>
       </nav>
       <h1>{article.title}</h1>
-      {before}
+      <Own>{before}</Own>
       <HelpText body={article.body} />
       <p className="mh-updated">
         {w.updated}{' '}
@@ -138,7 +143,7 @@ export function HelpArticle({
           )}
         </time>
       </p>
-      {after}
+      <Own>{after}</Own>
     </article>
   );
 }

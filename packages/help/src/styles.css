@@ -1,7 +1,8 @@
 /*
  * Everything sits inside .mh and takes the site's own font and colours. Set
  * --mh-accent, --mh-muted, --mh-line, --mh-soft, --mh-radius or --mh-width
- * anywhere above it to change more.
+ * anywhere above it to change more. What the site puts inside (.mh-own) keeps the
+ * site's own look.
  */
 .mh {
   --_accent: var(--mh-accent, currentColor);
@@ -14,26 +15,26 @@
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
-.mh a {
+.mh a:not(:where(.mh-own *)) {
   color: var(--_accent);
   text-decoration-line: underline;
   text-underline-offset: 0.2em;
 }
-.mh :is(h2, h3, h4) {
+.mh :is(h2, h3, h4):not(:where(.mh-own *)) {
   line-height: 1.25;
   margin-block: 2em 0.5em;
   scroll-margin-block-start: 6rem;
 }
-.mh :is(p, ul, ol, figure, pre, details, .mh-table) {
+.mh :is(p, ul, ol, figure, pre, details, .mh-table):not(:where(.mh-own *)) {
   margin-block: 0 1em;
 }
-.mh ul {
+.mh ul:not(:where(.mh-own *)) {
   list-style: disc;
 }
-.mh ol {
+.mh ol:not(:where(.mh-own *)) {
   list-style: decimal;
 }
-.mh :is(ul, ol) {
+.mh :is(ul, ol):not(:where(.mh-own *)) {
   padding-inline-start: 1.5em;
 }
 .mh .mh-entries {
@@ -46,20 +47,20 @@
 }
 .mh .mh-entries p,
 .mh .mh-updated,
-.mh figcaption {
+.mh figcaption:not(:where(.mh-own *)) {
   color: var(--_muted);
   font-size: 0.9em;
   margin-block: 0.25em 0;
 }
-.mh figure {
+.mh figure:not(:where(.mh-own *)) {
   margin-inline: 0;
 }
-.mh img {
+.mh img:not(:where(.mh-own *)) {
   block-size: auto;
   border-radius: var(--_radius);
   max-inline-size: 100%;
 }
-.mh pre {
+.mh pre:not(:where(.mh-own *)) {
   background: var(--_soft);
   border-radius: var(--_radius);
   direction: ltr;
@@ -72,20 +73,20 @@
   overflow-wrap: break-word;
   overflow-x: auto;
 }
-.mh table {
+.mh table:not(:where(.mh-own *)) {
   border-collapse: collapse;
 }
-.mh :is(th, td) {
+.mh :is(th, td):not(:where(.mh-own *)) {
   border: 1px solid var(--_line);
   padding: 0.5em 0.75em;
   text-align: start;
   vertical-align: top;
 }
-.mh details {
+.mh details:not(:where(.mh-own *)) {
   border-block-end: 1px solid var(--_line);
   padding-block: 0.75em;
 }
-.mh summary {
+.mh summary:not(:where(.mh-own *)) {
   cursor: pointer;
   font-weight: 600;
 }
@@ -117,7 +118,7 @@
   min-block-size: 2.75rem;
   padding-inline: 1.1rem;
 }
-.mh :is(a, button, input, summary):focus-visible {
+.mh :is(a, button, input, summary):not(:where(.mh-own *)):focus-visible {
   outline: 2px solid var(--_accent);
   outline-offset: 2px;
 }

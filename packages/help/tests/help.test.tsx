@@ -117,7 +117,7 @@ describe('reading from Medal', () => {
   });
   it('shows nothing after the help center was turned off, also when Medal is away', async () => {
     vi.useFakeTimers();
-    const { help, state, asked } = medal();
+    const { help, state, asked, onError } = medal();
     await help.article('nb', 'start-here/glossary');
     state.off = true;
     vi.advanceTimersByTime(31_000);
@@ -126,10 +126,16 @@ describe('reading from Medal', () => {
     });
     expect(await getHelp(help, { locale: 'nb' })).toEqual({ kind: 'missing' });
     expect(await getHelp(help, { locale: 'nb', words: 'a' })).toEqual({ kind: 'missing' });
+    // Told once: a wrong key looks the same.
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), '/version');
     // Remembered as well: no question for each page.
     const before = asked.length;
     expect(await help.article('nb', 'other')).toEqual({ status: 'missing' });
     expect(asked).toHaveLength(before);
+    vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', 'other')).toEqual({ status: 'missing' });
+    expect(asked).toHaveLength(before + 1);
+    expect(onError).toHaveBeenCalledOnce();
     state.down = true;
     expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'missing' });
   });
@@ -157,6 +163,50 @@ describe('reading from Medal', () => {
     Object.assign(state, { gone: false, version: 2 });
     vi.advanceTimersByTime(31_000);
     expect(await help.article('nb', 'new')).toMatchObject({ status: 'found' });
+  });
+  it('asks once for an article many open at the same time', async () => {
+    const { help, asked } = medal();
+    const all = await Promise.all([1, 2, 3].map(() => help.article('nb', 'a')));
+    expect(all.map(({ status }) => status)).toEqual(['found', 'found', 'found']);
+    expect(asked).toHaveLength(2);
+  });
+  it.each([
+    { _type: 'block', _key: 'a', style: 'normal', children: [{}], markDefs: [] },
+    { _type: 'block', _key: 'a', style: 'normal', children: [{ text: '' }] },
+    { _type: 'block', _key: 'a', style: 'normal', children: [], markDefs: [{ _key: 'l' }] },
+    { _type: 'helpQuestion', _key: 'a', question: 'Q' },
+    { _type: 'table', _key: 'a', rows: [{ cells: [{ content: [] }] }] },
+  ])('refuses an article with half a block, %j', async (block) => {
+    const send = async (input: string | URL | Request) =>
+      Response.json(
+        String(input).includes('/version')
+          ? { version: 1 }
+          : { article: { ...article, body: [...article.body, { _type: 'image' }, block] } }
+      );
+    const onError = vi.fn();
+    const help = createHelp({ key: 'k', fetch: send, onError });
+    expect(await help.article('nb', 'a')).toEqual({ status: 'unavailable' });
+    expect(onError).toHaveBeenCalledOnce();
+  });
+  it('does not let a late answer replace a newer copy', async () => {
+    vi.useFakeTimers();
+    let answerLate: (response: Response) => void = () => {};
+    let version = 1;
+    const send = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/version')) return Response.json({ version });
+      if (url.includes('v=1')) return await new Promise<Response>((done) => (answerLate = done));
+      return Response.json({ article: { ...article, title: 'Ny' } });
+    });
+    const help = createHelp({ key: 'k', fetch: send });
+    const late = help.article('nb', 'a');
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    version = 2;
+    vi.advanceTimersByTime(31_000);
+    await help.article('nb', 'a');
+    answerLate(Response.json({ article }));
+    await late;
+    expect(await help.article('nb', 'a')).toMatchObject({ data: { title: 'Ny' } });
   });
   it('asks for the version once for pages drawn at the same time', async () => {
     const { help, asked } = medal();
@@ -470,7 +520,7 @@ describe('drawing', () => {
     );
     expect(html).toContain('<summary>Gratis?</summary>');
     expect(html).toContain('23. desember 2026');
-    expect(html).toContain('<b>Ask</b>');
+    expect(html).toContain('<div class="mh-own"><b>Ask</b></div>');
     // 23 December in UTC, already the 24th in Oslo.
     const late = { ...article, updatedAt: Date.UTC(2026, 11, 23, 23, 30) };
     const oslo = createHelp({ key: 'k', timeZone: 'Europe/Oslo' });
