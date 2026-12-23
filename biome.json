@@ -16,7 +16,9 @@
       "!**/dist",
       "!**/coverage",
       "!**/docs",
+      "examples/astro-help/src/pages/**",
       "!**/.next",
+      "!**/.astro",
       "!**/test-results",
       "!**/playwright-report"
     ]
@@ -68,6 +70,17 @@
         "rules": {
           "correctness": {
             "noComponentHookFactories": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedImports": "off",
+            "noUnusedVariables": "off"
           }
         }
       }
