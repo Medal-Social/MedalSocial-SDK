@@ -39,7 +39,7 @@ export type Help = {
 const API = 'https://io.medalsocial.com/api/help/v1';
 const RETRY_MS = 30_000;
 const MAX_COPIES = 500;
-const MAX_MISSING = 5000;
+const MAX_REMEMBERED = 5000;
 /** The addresses an article can have. Medal is not asked for others. */
 const SLUG = /^[a-z0-9]+([/-][a-z0-9]+)*$/;
 
@@ -49,16 +49,6 @@ type Fields = Record<string, unknown>;
 const isText = (value: unknown) => typeof value === 'string';
 const all = (value: unknown, isGood: (item: Fields) => boolean) =>
   Array.isArray(value) && value.every((item) => item instanceof Object && isGood(item));
-const isWords = (spans: unknown, links: unknown) =>
-  all(spans, (span) => isText(span.text)) && all(links, (link) => isText(link.href));
-/** What drawing a block needs. One of a newer kind is skipped there. */
-const isBlock = (b: Fields): boolean => {
-  if (b._type === 'block') return isWords(b.children, b.markDefs);
-  if (b._type === 'helpQuestion') return isText(b.question) && isText(b.answer);
-  if (b._type === 'table')
-    return all(b.rows, (row) => all(row.cells, (cell) => isWords(cell.content, cell.markDefs)));
-  return true;
-};
 const isEntry = (a: Fields) =>
   isText(a.slug) &&
   isText(a.title) &&
@@ -69,7 +59,7 @@ const isIndex = (b: Fields) =>
 const isAnswer = ({ movedTo, article }: Fields) =>
   movedTo
     ? isText(movedTo)
-    : all([article], (a) => isEntry(a) && isText(a.locale) && all(a.body, isBlock));
+    : all([article], (a) => isEntry(a) && isText(a.locale) && all(a.body, () => true));
 
 export function createHelp({
   key,
@@ -89,6 +79,8 @@ export function createHelp({
   /** Addresses with nothing there in this version. Apart, so that they push out no copy. */
   const missing = new Set<string>();
   let version: { value: number | 'off'; readAt: number } | null = null;
+  /** Addresses whose answer was not usable, and when to ask for them again. */
+  const failed = new Map<string, number>();
   const reading = new Map<string, Promise<HelpAnswer<unknown>>>();
   let asking: Promise<Version> | null = null;
   /** Medal is not asked before this time, so that pages do not each wait for it. */
@@ -179,7 +171,7 @@ export function createHelp({
         copies.delete(id);
         if (body) copies.set(id, { version: now, answer });
         else {
-          if (missing.size >= MAX_MISSING) missing.clear();
+          if (missing.size >= MAX_REMEMBERED) missing.clear();
           missing.add(id);
         }
         const [oldest] = copies.keys();
@@ -187,6 +179,8 @@ export function createHelp({
       }
       return answer;
     } catch {
+      if (failed.size >= MAX_REMEMBERED) failed.clear();
+      failed.set(id, Date.now() + RETRY_MS);
       return copies.get(id)?.answer ?? { status: 'unavailable' };
     }
   }
@@ -202,7 +196,8 @@ export function createHelp({
     if (now === 'off' || missing.has(id)) return { status: 'missing' };
     const copy = copies.get(id);
     let answer: Promise<HelpAnswer<unknown>> | HelpAnswer<unknown> | undefined = copy?.answer;
-    if (copy?.version !== now && !isAway()) {
+    const isWaiting = isAway() || Date.now() < (failed.get(id) ?? 0);
+    if (copy?.version !== now && !isWaiting) {
       // After a publish, everyone who comes at the same time waits for one answer.
       const name = `${now} ${id}`;
       const running =
@@ -241,7 +236,9 @@ export function createHelp({
       if ((await currentVersion()) === 'off') return { status: 'missing' };
       if (isAway()) return { status: 'unavailable' };
       try {
-        const body = await ask('/search', { locale, q }, (b) => Array.isArray(b.results));
+        const body = await ask('/search', { locale, q }, (b) =>
+          all(b.results, (r) => isText(r.slug) && isText(r.title))
+        );
         return body
           ? { status: 'found', data: body.results as HelpMatch[] }
           : { status: 'missing' };

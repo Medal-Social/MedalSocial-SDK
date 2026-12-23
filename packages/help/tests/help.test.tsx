@@ -174,23 +174,34 @@ describe('reading from Medal', () => {
     expect(all.map(({ status }) => status)).toEqual(['found', 'found', 'found']);
     expect(asked).toHaveLength(2);
   });
-  it.each([
-    { _type: 'block', _key: 'a', style: 'normal', children: [{}], markDefs: [] },
-    { _type: 'block', _key: 'a', style: 'normal', children: [{ text: '' }] },
-    { _type: 'block', _key: 'a', style: 'normal', children: [], markDefs: [{ _key: 'l' }] },
-    { _type: 'helpQuestion', _key: 'a', question: 'Q' },
-    { _type: 'table', _key: 'a', rows: [{ cells: [{ content: [] }] }] },
-  ])('refuses an article with half a block, %j', async (block) => {
+  it('waits 30 seconds before it asks again for an answer it could not use', async () => {
+    vi.useFakeTimers();
+    const { help, state, asked } = medal();
+    state.broken = '/article';
+    expect(await help.article('nb', 'a')).toEqual({ status: 'unavailable' });
+    expect(await help.article('nb', 'a')).toEqual({ status: 'unavailable' });
+    expect(asked).toHaveLength(2);
+    // Others are asked for as before.
+    expect(await help.index('nb')).toMatchObject({ status: 'found' });
+    state.broken = '';
+    vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', 'a')).toMatchObject({ status: 'found' });
+  });
+  it('remembers only so many answers it could not use', async () => {
+    const { help, state, asked } = medal();
+    state.broken = '/article';
+    for (let n = 0; n <= 5000; n++) await help.article('nb', `a${n}`);
+    const before = asked.length;
+    await help.article('nb', 'a0');
+    expect(asked).toHaveLength(before + 1);
+  });
+  it('does not show a search result without its fields', async () => {
     const send = async (input: string | URL | Request) =>
       Response.json(
-        String(input).includes('/version')
-          ? { version: 1 }
-          : { article: { ...article, body: [...article.body, { _type: 'image' }, block] } }
+        String(input).includes('/version') ? { version: 1 } : { results: [{ slug: 'a' }] }
       );
-    const onError = vi.fn();
-    const help = createHelp({ key: 'k', fetch: send, onError });
-    expect(await help.article('nb', 'a')).toEqual({ status: 'unavailable' });
-    expect(onError).toHaveBeenCalledOnce();
+    const help = createHelp({ key: 'k', fetch: send });
+    expect(await help.search('nb', 'a')).toEqual({ status: 'unavailable' });
   });
   it('does not let a late answer replace a newer copy', async () => {
     vi.useFakeTimers();
@@ -453,6 +464,19 @@ describe('drawing', () => {
       />
     );
     expect(html).toBe('<h2 id="s-one"><span>&lt;img onerror=x&gt;</span></h2>');
+  });
+  it('leaves out what it cannot draw, and keeps the rest', () => {
+    const span = { _type: 'span', _key: 's', text: 'Kept', marks: ['x'] };
+    const body = [
+      { _type: 'block', _key: 'a', children: [{ _type: 'icon' }, span], markDefs: [{ _key: 'x' }] },
+      { _type: 'block', _key: 'b', style: 'new' },
+      { _type: 'helpQuestion', _key: 'c', question: 'Q' },
+      { _type: 'table', _key: 'd', rows: [{ _key: 'r' }] },
+      { _type: 'table', _key: 'e' },
+    ] as never;
+    expect(renderToStaticMarkup(<HelpText body={body} />)).toBe(
+      `<p><span>Kept</span></p><p></p>${'<div class="mh-table"><table><tbody><tr></tr></tbody></table></div><div class="mh-table"><table><tbody></tbody></table></div>'}`
+    );
   });
   it('draws marks and links', () => {
     const html = renderToStaticMarkup(

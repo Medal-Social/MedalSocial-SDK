@@ -9,6 +9,8 @@ const TAGS: Record<string, 'strong' | 'em' | 'code' | 'u' | 's'> = {
   'strike-through': 's',
 };
 
+const STYLES = new Set<string>(['h2', 'h3', 'h4', 'blockquote']);
+
 /** A line break in the text is one on the page. */
 function lines(text: string): ReactNode {
   if (!text.includes('\n')) return text;
@@ -18,14 +20,24 @@ function lines(text: string): ReactNode {
   });
 }
 
-function Words({ spans, links }: { spans: HelpSpan[]; links: HelpLink[] }) {
-  return spans.map((span) => {
+/** What this package does not know, or cannot draw, is left out. The rest of the article stays. */
+const textIn = (spans?: HelpSpan[]) =>
+  (spans ?? []).filter((span) => typeof span?.text === 'string');
+
+function Words({
+  spans,
+  links = [],
+}: {
+  spans?: HelpSpan[] | undefined;
+  links?: HelpLink[] | undefined;
+}) {
+  return textIn(spans).map((span) => {
     let out = lines(span.text);
     for (const mark of span.marks ?? []) {
       const Tag = TAGS[mark];
       if (Tag) out = <Tag>{out}</Tag>;
     }
-    const link = links.find(({ _key }) => span.marks?.includes(_key));
+    const link = links.find((mark) => mark?.href && span.marks?.includes(mark._key));
     return <span key={span._key}>{link ? <a href={link.href}>{out}</a> : out}</span>;
   });
 }
@@ -97,7 +109,7 @@ function List({ items }: { items: Group<HelpTextBlock> }) {
 function Block({ block }: { block: HelpBlock }) {
   switch (block._type) {
     case 'block': {
-      const Tag = block.style === 'normal' ? 'p' : block.style;
+      const Tag = STYLES.has(block.style) ? (block.style as 'h2') : 'p';
       return <Tag id={block.anchor}>{wordsOf(block)}</Tag>;
     }
     case 'image':
@@ -109,6 +121,7 @@ function Block({ block }: { block: HelpBlock }) {
         </pre>
       );
     case 'helpQuestion':
+      if (!block.question || !block.answer) return null;
       return (
         <details className="mh-question">
           <summary>{block.question}</summary>
@@ -122,9 +135,9 @@ function Block({ block }: { block: HelpBlock }) {
         <div className="mh-table">
           <table>
             <tbody>
-              {block.rows.map((row) => (
+              {(block.rows ?? []).map((row) => (
                 <tr key={row._key}>
-                  {row.cells.map((cell) => {
+                  {(row.cells ?? []).map((cell) => {
                     const Cell = cell.isHeader ? 'th' : 'td';
                     return (
                       <Cell key={cell._key}>
