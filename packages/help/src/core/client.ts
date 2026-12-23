@@ -82,8 +82,8 @@ export function createHelp({
   let version: { value: Version; readAt: number } | null = null;
   /** Addresses whose answer was not usable, and when to ask for them again. */
   const failed = new Map<string, number>();
-  const reading = new Map<string, Promise<HelpAnswer<unknown>>>();
-  let asking: Promise<Version> | null = null;
+  /** Questions that Medal has not answered yet. */
+  const running = new Map<string, Promise<unknown>>();
   /** Medal is not asked before this time, so that pages do not each wait for it. */
   let awayUntil = 0;
 
@@ -123,6 +123,31 @@ export function createHelp({
       throw error;
     }
   }
+
+  /**
+   * Pages drawn at the same time ask once between them. A page that waits for another one's
+   * question has a clock of its own: on Cloudflare that question stops, without an answer,
+   * when the visitor who asked it leaves.
+   */
+  async function share<T>(name: string, start: () => Promise<T>, late: () => T): Promise<T> {
+    const forget = () => {
+      if (running.get(name) === question) running.delete(name);
+    };
+    const other = running.get(name) as Promise<T> | undefined;
+    const question = other ?? start().finally(() => forget());
+    if (!other) {
+      running.set(name, question);
+      return question;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const clock = new Promise<T>((resolve) => {
+      timer = setTimeout(() => {
+        forget();
+        resolve(late());
+      }, timeoutMs + 500);
+    });
+    return Promise.race([question, clock]).finally(() => clearTimeout(timer));
+  }
   const isAway = () => Date.now() < awayUntil;
 
   async function readVersion(): Promise<Version> {
@@ -145,14 +170,10 @@ export function createHelp({
     return value;
   }
 
-  /** Pages drawn at the same time ask once between them. */
   function currentVersion(): Promise<Version> | Version {
     if (isAway() || (version && Date.now() - version.readAt < RETRY_MS))
       return version?.value ?? null;
-    asking ??= readVersion().finally(() => {
-      asking = null;
-    });
-    return asking;
+    return share('/version', readVersion, () => version?.value ?? null);
   }
 
   async function fetchCopy(
@@ -200,12 +221,11 @@ export function createHelp({
     const isWaiting = isAway() || Date.now() < (failed.get(id) ?? 0);
     if (copy?.version !== now && !isWaiting) {
       // After a publish, everyone who comes at the same time waits for one answer.
-      const name = `${now} ${id}`;
-      const running =
-        reading.get(name) ??
-        fetchCopy(path, query, id, now, isUsable, open).finally(() => reading.delete(name));
-      reading.set(name, running);
-      answer = running;
+      answer = share(
+        `${now} ${id}`,
+        () => fetchCopy(path, query, id, now, isUsable, open),
+        () => copy?.answer ?? { status: 'unavailable' }
+      );
     }
     return ((await answer) ?? { status: 'unavailable' }) as HelpAnswer<T>;
   }

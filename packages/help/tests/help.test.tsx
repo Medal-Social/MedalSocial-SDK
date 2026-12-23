@@ -304,6 +304,30 @@ describe('reading from Medal', () => {
     expect(await help.article('nb', path)).toMatchObject({ status: 'found' });
     expect(asked).toHaveLength(before);
   });
+  it.each([
+    ['/version', 'found'],
+    ['/index', 'unavailable'],
+  ])('does not wait for ever on %s when the visitor who asked left', async (path, status) => {
+    vi.useFakeTimers();
+    let dead = path;
+    const help = createHelp({
+      key: 'k',
+      fetch: async (input) => {
+        const { pathname } = new URL(String(input));
+        // Cloudflare stops the work: no answer, no error, no timeout.
+        if (pathname.endsWith(dead)) return new Promise<Response>(() => {});
+        return Response.json(pathname.endsWith('/version') ? { version: 1 } : index);
+      },
+    });
+    void help.index('nb');
+    const next = help.index('nb');
+    const alsoNext = help.index('nb');
+    await vi.advanceTimersByTimeAsync(4_500);
+    expect(await next).toMatchObject({ status });
+    expect(await alsoNext).toMatchObject({ status });
+    dead = 'none';
+    expect(await help.index('nb')).toMatchObject({ status: 'found' });
+  });
   it('pauses one slow address, and all of them when Medal says it is too much', async () => {
     let status = 504;
     const asked: string[] = [];

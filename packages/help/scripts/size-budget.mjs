@@ -18,10 +18,10 @@ const EXTERNAL = ['react', 'react/*', 'react-dom', 'react-dom/*'];
 // The size when introduced plus about 15%. Raising one needs a reason in the PR.
 const BUDGETS = [
   {
-    // Measured 2.16 KB, with the checks that keep a site up while Medal is away.
+    // Measured 2.50 KB, with the checks that keep a site up while Medal is away, also on Cloudflare.
     name: '@medalsocial/help/core — whole entry',
     contents: "export * from './dist/core/index.mjs';",
-    gzipBytes: 2.5 * 1024,
+    gzipBytes: 2.6 * 1024,
   },
   {
     // Measured 2.04 KB.
