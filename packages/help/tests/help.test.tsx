@@ -1,0 +1,292 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  articleData,
+  articleMeta,
+  createHelp,
+  dataScript,
+  getHelp,
+  type HelpArticleData,
+  type HelpBlock,
+  helpWords,
+  sitemapEntries,
+} from '../src/core/index';
+import { HelpArticle, HelpCenter, HelpText } from '../src/react/index';
+
+const article: HelpArticleData = {
+  slug: 'start-here/glossary',
+  title: 'Ordliste',
+  description: 'Ord vi bruker.',
+  section: 'start',
+  locale: 'nb',
+  updatedAt: Date.UTC(2026, 11, 23),
+  languages: { en: 'start-here/glossary', nb: 'start-here/glossary' },
+  body: [{ _type: 'helpQuestion', _key: 'q', question: 'Gratis?', answer: 'Nei. </script>' }],
+};
+const index = {
+  locale: 'nb' as const,
+  sections: [{ key: 'start', title: 'Start her' }],
+  articles: [article, { ...article, slug: 'x', title: 'Uten del', section: null }].map(
+    ({ body: _b, locale: _l, ...entry }) => entry
+  ),
+};
+
+/** Medal, as the package sees it. */
+function medal() {
+  const state = {
+    version: 1,
+    down: false,
+    title: 'Ordliste',
+    gone: false,
+    off: false,
+    failing: false,
+  };
+  const asked: string[] = [];
+  const send = vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    asked.push(url.pathname.split('/').pop() + url.search);
+    if (state.down) throw new Error('down');
+    if (state.failing) return Response.json({ error: 'unavailable' }, { status: 503 });
+    if (state.off) return Response.json({ error: 'not_found' }, { status: 404 });
+    if (url.pathname.endsWith('/version')) return Response.json({ version: state.version });
+    if (url.pathname.endsWith('/index')) return Response.json(index);
+    if (url.pathname.endsWith('/search')) return Response.json({ results: [] });
+    if (state.gone) return Response.json({ error: 'not_found' }, { status: 404 });
+    if (url.searchParams.get('slug') === 'A b')
+      return Response.json({ error: 'slug' }, { status: 400 });
+    if (url.searchParams.get('slug') === 'old')
+      return Response.json({ movedTo: 'start-here/glossary' });
+    return Response.json({ article: { ...article, title: state.title } });
+  });
+  return {
+    state,
+    asked,
+    help: createHelp({ key: 'pk_help_test', origin: 'https://example.com', fetch: send }),
+  };
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe('reading from Medal', () => {
+  it('asks once for each version, and shows a publish within 30 seconds', async () => {
+    vi.useFakeTimers();
+    const { help, state, asked } = medal();
+    await help.article('nb', 'start-here/glossary');
+    await help.article('nb', 'start-here/glossary');
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toContain('v=1');
+    Object.assign(state, { version: 2, title: 'Ny' });
+    vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', 'start-here/glossary')).toMatchObject({
+      data: { title: 'Ny' },
+    });
+  });
+  it('shows the last good copy when Medal is away, and says so when there is none', async () => {
+    vi.useFakeTimers();
+    const { help, state } = medal();
+    await help.article('nb', 'start-here/glossary');
+    state.down = true;
+    vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', 'start-here/glossary')).toMatchObject({ status: 'found' });
+    expect(await getHelp(help, { locale: 'nb', path: 'other' })).toEqual({ kind: 'unavailable' });
+    expect(await getHelp(help, { locale: 'nb', words: 'a' })).toEqual({ kind: 'unavailable' });
+  });
+  it('does not keep an article that was taken down', async () => {
+    vi.useFakeTimers();
+    const { help, state } = medal();
+    await help.article('nb', 'start-here/glossary');
+    Object.assign(state, { gone: true, version: 2 });
+    vi.advanceTimersByTime(31_000);
+    expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'missing' });
+    state.down = true;
+    expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'unavailable' });
+  });
+  it('shows nothing after the help center was turned off, also when Medal is away', async () => {
+    vi.useFakeTimers();
+    const { help, state } = medal();
+    await help.article('nb', 'start-here/glossary');
+    state.off = true;
+    vi.advanceTimersByTime(31_000);
+    expect(await getHelp(help, { locale: 'nb', path: 'start-here/glossary' })).toEqual({
+      kind: 'missing',
+    });
+    expect(await getHelp(help, { locale: 'nb' })).toEqual({ kind: 'missing' });
+    state.down = true;
+    expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'unavailable' });
+  });
+  it('answers missing for an address no article can have', async () => {
+    const { help } = medal();
+    expect(await getHelp(help, { locale: 'nb', path: 'A b' })).toEqual({ kind: 'missing' });
+  });
+  it('takes an error from Medal as no answer', async () => {
+    const { help, state } = medal();
+    state.failing = true;
+    expect(await getHelp(help, { locale: 'nb' })).toEqual({ kind: 'unavailable' });
+    expect(await help.search('nb', 'a')).toEqual({ status: 'unavailable' });
+    expect(await help.search('nb', ' ')).toEqual({ status: 'found', data: [] });
+  });
+  it('keeps at most 500 copies, and drops the oldest', async () => {
+    const { help, asked } = medal();
+    for (let n = 0; n <= 500; n++) await help.article('nb', `a${n}`);
+    const before = asked.length;
+    await help.article('nb', 'a500');
+    expect(asked).toHaveLength(before);
+    await help.article('nb', 'a0');
+    expect(asked).toHaveLength(before + 1);
+  });
+  it('sends an old address on, in the right language', async () => {
+    const { help } = medal();
+    expect(await getHelp(help, { locale: 'nb', path: '/old/' })).toEqual({
+      kind: 'moved',
+      to: '/nb/docs/start-here/glossary',
+    });
+    expect(await getHelp(help, { locale: 'nb', path: 'start-here/glossary' })).toEqual({
+      kind: 'article',
+      article,
+      index,
+    });
+    expect(await getHelp(help, { locale: 'en' })).toMatchObject({ kind: 'center' });
+    expect(await getHelp(help, { locale: 'en', words: ' x ' })).toEqual({
+      kind: 'search',
+      words: 'x',
+      results: [],
+    });
+  });
+});
+
+describe('for search engines', () => {
+  const { help } = medal();
+  it('has canonical, languages, questions and sitemap', () => {
+    expect(articleMeta(help, article)).toMatchObject({
+      canonical: 'https://example.com/nb/docs/start-here/glossary',
+      languages: { en: 'https://example.com/docs/start-here/glossary' },
+    });
+    expect(articleData(help, article).map((d) => d['@type'])).toEqual([
+      'BreadcrumbList',
+      'FAQPage',
+    ]);
+    expect(dataScript(articleData(help, article))).not.toContain('</script>');
+    expect(sitemapEntries(help, index)).toHaveLength(2);
+  });
+});
+
+describe('drawing', () => {
+  const { help } = medal();
+  const t = (text: string, more: object = {}): HelpBlock => ({
+    _type: 'block',
+    _key: text,
+    style: 'normal',
+    children: [{ _type: 'span', _key: 's', text }],
+    markDefs: [],
+    ...more,
+  });
+  it('nests lists and keeps two kinds apart', () => {
+    const html = renderToStaticMarkup(
+      <HelpText
+        body={[
+          t('1', { listItem: 'number' }),
+          t('a', { listItem: 'bullet', level: 2 }),
+          t('2', { listItem: 'number' }),
+          t('b', { listItem: 'bullet' }),
+        ]}
+      />
+    );
+    expect(html).toBe(
+      '<ol><li><span>1</span><ul><li><span>a</span></li></ul></li><li><span>2</span></li></ol><ul><li><span>b</span></li></ul>'
+    );
+  });
+  it('writes text as text, and skips a block it does not know', () => {
+    const html = renderToStaticMarkup(
+      <HelpText
+        body={[
+          t('<img onerror=x>', { style: 'h2', anchor: 's-one' }),
+          { _type: 'new', _key: 'n' } as never,
+        ]}
+      />
+    );
+    expect(html).toBe('<h2 id="s-one"><span>&lt;img onerror=x&gt;</span></h2>');
+  });
+  it('draws marks and links', () => {
+    const html = renderToStaticMarkup(
+      <HelpText
+        body={[
+          t('x', {
+            children: [
+              { _type: 'span', _key: 'a', text: 'bold', marks: ['strong', 'unknown'] },
+              { _type: 'span', _key: 'b', text: 'link', marks: ['em', 'l'] },
+            ],
+            markDefs: [{ _type: 'link', _key: 'l', href: 'https://example.com' }],
+          }),
+        ]}
+      />
+    );
+    expect(html).toBe(
+      '<p><span><strong>bold</strong></span><span><a href="https://example.com"><em>link</em></a></span></p>'
+    );
+  });
+  it('draws a picture, also its dark and phone versions', () => {
+    const picture = { _type: 'image' as const, _key: 'i', url: '/a.png', alt: 'A' };
+    expect(renderToStaticMarkup(<HelpText body={[picture]} />)).toBe(
+      '<figure><picture><img src="/a.png" alt="A" loading="lazy" decoding="async"/></picture></figure>'
+    );
+    const html = renderToStaticMarkup(
+      <HelpText
+        body={[{ ...picture, caption: 'C', darkUrl: '/d', phoneUrl: '/p', phoneDarkUrl: '/pd' }]}
+      />
+    );
+    expect(html.match(/srcSet="[^"]+"/g)).toEqual(['srcSet="/pd"', 'srcSet="/p"', 'srcSet="/d"']);
+    expect(html).toContain('<figcaption>C</figcaption>');
+  });
+  it('draws a table and code', () => {
+    const cell = (text: string, isHeader?: boolean) => ({
+      _key: text,
+      content: [{ _type: 'span' as const, _key: 's', text }],
+      markDefs: [],
+      ...(isHeader ? { isHeader } : {}),
+    });
+    const html = renderToStaticMarkup(
+      <HelpText
+        body={[
+          { _type: 'table', _key: 't', rows: [{ _key: 'r', cells: [cell('H', true), cell('D')] }] },
+          { _type: 'code', _key: 'c', code: 'a < b' },
+        ]}
+      />
+    );
+    expect(html).toContain('<tr><th><span>H</span></th><td><span>D</span></td></tr>');
+    expect(html).toContain('<pre dir="ltr"><code>a &lt; b</code></pre>');
+  });
+  it('shows what a search found, and the line under a section', () => {
+    const found = renderToStaticMarkup(
+      <HelpCenter
+        help={help}
+        index={index}
+        search={{ words: 'o', results: [{ slug: 'x', title: 'Treff', description: '' }] }}
+      />
+    );
+    expect(found).toContain('<li><a href="/nb/docs/x">Treff</a></li>');
+    const sections = [{ key: 'start', title: 'Start her', line: 'Det første.' }];
+    expect(
+      renderToStaticMarkup(<HelpCenter help={help} index={{ ...index, sections }} />)
+    ).toContain('<p>Det første.</p>');
+  });
+  it('draws the article and the center', () => {
+    const html = renderToStaticMarkup(
+      <HelpArticle help={help} article={article} after={<b>Ask</b>} />
+    );
+    expect(html).toContain('<summary>Gratis?</summary>');
+    expect(html).toContain('23. desember 2026');
+    expect(html).toContain('<b>Ask</b>');
+    const center = renderToStaticMarkup(<HelpCenter help={help} index={index} />);
+    expect(center).toContain('Start her');
+    expect(center).toContain(helpWords('nb').other);
+    expect(
+      renderToStaticMarkup(
+        <HelpCenter
+          help={help}
+          index={{ ...index, locale: 'ar' }}
+          search={{ words: 'x', results: [] }}
+        />
+      )
+    ).toContain('dir="rtl"');
+  });
+});
