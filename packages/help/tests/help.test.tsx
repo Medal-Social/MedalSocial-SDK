@@ -120,6 +120,8 @@ describe('reading from Medal', () => {
     const { help, state, asked, onError } = medal();
     await help.article('nb', 'start-here/glossary');
     state.off = true;
+    // Right away for a search, which keeps no copy.
+    expect(await help.search('nb', 'a')).toEqual({ status: 'missing' });
     vi.advanceTimersByTime(31_000);
     expect(await getHelp(help, { locale: 'nb', path: 'start-here/glossary' })).toEqual({
       kind: 'missing',
@@ -138,6 +140,8 @@ describe('reading from Medal', () => {
     expect(onError).toHaveBeenCalledOnce();
     state.down = true;
     expect(await help.article('nb', 'start-here/glossary')).toEqual({ status: 'missing' });
+    vi.advanceTimersByTime(31_000);
+    expect(await getHelp(help, { locale: 'nb', words: 'a' })).toEqual({ kind: 'missing' });
   });
   it('answers missing for an address no article can have', async () => {
     const { help, asked } = medal();
@@ -291,9 +295,8 @@ describe('reading from Medal', () => {
   });
   it('keeps reading articles when only the search fails', async () => {
     const { help, state } = medal();
-    state.down = true;
+    state.broken = '/search';
     expect(await help.search('nb', 'a')).toEqual({ status: 'unavailable' });
-    state.down = false;
     expect(await help.index('nb')).toMatchObject({ status: 'found' });
   });
   it('does not let an answer without its fields replace a good copy', async () => {

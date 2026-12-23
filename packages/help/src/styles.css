@@ -1,6 +1,6 @@
 /*
  * Everything sits inside .mh and takes the site's own font and colours. Set
- * --mh-accent, --mh-muted, --mh-line, --mh-soft, --mh-radius or --mh-width
+ * --mh-accent, --mh-muted, --mh-line, --mh-soft, --mh-radius, --mh-width or --mh-heading-weight
  * anywhere above it to change more. What the site puts inside (.mh-own) keeps the
  * site's own look.
  */
@@ -19,6 +19,28 @@
   color: var(--_accent);
   text-decoration-line: underline;
   text-underline-offset: 0.2em;
+}
+/* Set again for sites whose reset makes a heading look like its text. */
+.mh :is(h1, h2, h3, h4):not(:where(.mh-own *)) {
+  font-weight: var(--mh-heading-weight, 700);
+}
+.mh h1:not(:where(.mh-own *)) {
+  font-size: 2em;
+  line-height: 1.2;
+}
+.mh h2:not(:where(.mh-own *)) {
+  font-size: 1.5em;
+}
+.mh h3:not(:where(.mh-own *)) {
+  font-size: 1.25em;
+}
+.mh h4:not(:where(.mh-own *)) {
+  font-size: 1em;
+}
+.mh blockquote:not(:where(.mh-own *)) {
+  border-inline-start: 3px solid var(--_line);
+  margin: 0 0 1em;
+  padding-inline-start: 1em;
 }
 .mh :is(h2, h3, h4):not(:where(.mh-own *)) {
   line-height: 1.25;

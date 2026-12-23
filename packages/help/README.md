@@ -29,7 +29,7 @@ import { HelpArticle, HelpCenter } from '@medalsocial/help/react';
 ```
 
 - `articleMeta`, `articleData` with `dataScript`, and `sitemapEntries` give metadata, structured data and the sitemap.
-- It takes the site's own font and colours, in light and dark. Change more with `--mh-accent`, `--mh-muted`, `--mh-line`, `--mh-soft`, `--mh-radius` and `--mh-width`.
+- It takes the site's own font and colours, in light and dark. Change more with `--mh-accent`, `--mh-muted`, `--mh-line`, `--mh-soft`, `--mh-radius`, `--mh-width` and `--mh-heading-weight`.
 - Set the words with `words`. English, Norwegian and Arabic are included.
 - The key is public. It gives only what the business published for everyone.
 

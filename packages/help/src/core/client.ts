@@ -238,6 +238,7 @@ export function createHelp({
     async search(locale, words) {
       const q = words.trim().slice(0, 100);
       if (!q) return { status: 'found', data: [] };
+      if ((await currentVersion()) === 'off') return { status: 'missing' };
       if (isAway()) return { status: 'unavailable' };
       try {
         const body = await ask('/search', { locale, q }, (b) => Array.isArray(b.results));
