@@ -114,7 +114,16 @@ export function PortalProfileForm({
           ...(lastName ? { last_name: lastName } : {}),
           phone,
         });
-        const result = settleAction(answer, booking, unreachable, (value) => value);
+        const result = settleAction(answer, booking, unreachable, (value) => {
+          // Without an address the phone is what the tab's stored booking knows them by.
+          if (!profile.email) {
+            booking.kit.attempts.moveOwner(
+              accountMarker(profile.phone),
+              accountMarker(value.profile.phone)
+            );
+          }
+          return value;
+        });
         return result.ok || result.kind === 'session' || !rejectedPhone(answer)
           ? result
           : { ...result, field: 'phone' as const };

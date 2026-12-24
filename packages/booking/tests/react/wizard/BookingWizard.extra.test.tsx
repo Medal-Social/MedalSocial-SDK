@@ -2393,6 +2393,20 @@ describe('a stored visit and who opens the wizard', () => {
     }
   );
 
+  it.each(['contact', 'formerContact'])(
+    'gives it back after an unsure address change, by %s',
+    async (key) => {
+      stubApi();
+      const either = { contact: SOMEBODY, formerContact: 'x', [key]: KARI as string };
+      attempts.rememberConfirmed(
+        attempts.readAttempt(),
+        { ...CONFIRMED, ...either },
+        UNREAD_ACCOUNT
+      );
+      expect((await settle({ guardian: GUARDIAN })).current.confirmed).not.toBeNull();
+    }
+  );
+
   it('shows an unread login’s confirmation to no other account, and keeps it', async () => {
     stubApi();
     attempts.rememberConfirmed(

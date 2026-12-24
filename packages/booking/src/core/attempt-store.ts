@@ -123,6 +123,8 @@ export interface BookingAttempt {
     calendarPath?: string | null;
     /** The address it was booked with (`accountMarker`), `null` for none. */
     contact?: string | null;
+    /** The account's marker before an address change nobody could confirm: it may still hold. */
+    formerContact?: string;
   };
 }
 
@@ -154,7 +156,7 @@ export interface AttemptStore {
   dismissUnanswered(): void;
   /**
    * The account's address changed: what it owns, or booked with that address,
-   * goes with it. Not `sure` it changed: kept for a login as the new one.
+   * goes with it. Not `sure` it changed: kept for a login as either.
    */
   moveOwner(from: string | null, to: string | null, sure?: boolean): void;
   /** Drop it all; `unanswered` keeps the notice about an earlier visit, under a new nonce. */
@@ -284,8 +286,10 @@ export function createAttemptStore(namespace: string): AttemptStore {
     if (!owned && !theirs) return;
     write({
       ...attempt,
-      ...(owned ? { owner: sure ? to : UNREAD_ACCOUNT } : {}),
-      ...(theirs ? { confirmed: { ...confirmed, contact: to } } : {}),
+      ...(owned ? { owner: sure && to !== null ? to : UNREAD_ACCOUNT } : {}),
+      ...(theirs
+        ? { confirmed: { ...confirmed, contact: to, ...(sure ? {} : { formerContact: from }) } }
+        : {}),
     });
   }
 

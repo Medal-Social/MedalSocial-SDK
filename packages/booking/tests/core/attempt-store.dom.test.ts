@@ -69,8 +69,15 @@ describe('createAttemptStore', () => {
       expect(window.sessionStorage.getItem(KEY)).toBeNull();
     });
 
-    it('keeps it for a login as the new address when the change is not certain', () => {
+    it('keeps it for a login as either address when the change is not certain', () => {
       expect(moved('old', 'old', false)).toEqual([UNREAD_ACCOUNT, 'new']);
+      expect(store.readAttempt().confirmed?.formerContact).toBe('old');
+    });
+
+    it('never makes it a guest’s, for a profile left with nothing to know it by', () => {
+      store.rememberConfirmed({ nonce: 'n' }, confirmed, 'old');
+      store.moveOwner('old', null);
+      expect(store.readAttempt().owner).toBe(UNREAD_ACCOUNT);
     });
   });
 

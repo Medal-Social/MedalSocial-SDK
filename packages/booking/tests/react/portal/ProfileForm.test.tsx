@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -14,9 +14,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
+import { accountMarker } from '../../../src/core/account-marker';
 import type { PortalProfileDto } from '../../../src/core/portal/dto';
+import { createStores } from '../../../src/core/stores';
 import type { PortalActions } from '../../../src/react/actions';
 import { PortalProfileForm } from '../../../src/react/portal/wired';
+import { PARITY_CONFIG } from '../../support/parity-config';
 import { Kit } from './harness';
 
 const updateProfileAction = vi.fn<PortalActions['updateProfile']>();
@@ -327,5 +330,29 @@ describe('ProfileForm optimistic save', () => {
     expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
     expect(screen.queryByText('Lagret')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Fornavn')).toHaveValue('  Kari ');
+  });
+
+  it('takes a stored booking along to the new phone of a profile without an address', async () => {
+    const { readAttempt, rememberPending } = createStores(PARITY_CONFIG.storageNamespace);
+    const change = async (email: string) => {
+      const profile = { ...PROFILE, email };
+      rememberPending(
+        readAttempt(),
+        {} as Parameters<typeof rememberPending>[1],
+        accountMarker('40000000')
+      );
+      updateProfileAction.mockResolvedValue({
+        ok: true,
+        profile: { ...profile, phone: '41111111' },
+      });
+      const { unmount } = render(<ProfileForm profile={profile} />);
+      save();
+      await waitFor(() => expect(updateProfileAction).toHaveBeenCalled());
+      await act(async () => {});
+      unmount();
+      return readAttempt().owner;
+    };
+    expect(await change('')).toBe(accountMarker('41111111'));
+    expect(await change('kari@example.com')).toBe(accountMarker('40000000'));
   });
 });

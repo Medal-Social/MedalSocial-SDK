@@ -1282,7 +1282,8 @@ export function useBooking(options: UseBookingOptions) {
         // A login as the address it was booked with has it back. Otherwise it
         // is hidden but kept while unsure: it may be the only copy of the
         // manage links.
-        const theirs = isKnownAccount(account) && stored.confirmed.contact === account;
+        const { contact, formerContact } = stored.confirmed;
+        const theirs = isKnownAccount(account) && [contact, formerContact].includes(account);
         if (unsure && !theirs) stored = { nonce: crypto.randomUUID() };
         else if (!unsure) {
           kit.attempts.clearAttempt();
