@@ -1,0 +1,13 @@
+---
+import { getHelp } from "@medalsocial/help/core";
+import Help from "../../../components/Help.astro";
+import { help } from "../../../lib/help";
+
+const { locale, path = "" } = Astro.params;
+if (locale !== "nb" && locale !== "ar") return new Response(null, { status: 404 });
+const page = await getHelp(help, { locale, path, words: Astro.url.searchParams.get("q") ?? "" });
+if (page.kind === "moved") return Astro.redirect(page.to, 301);
+if (page.kind === "missing") Astro.response.status = 404;
+if (page.kind === "unavailable") Astro.response.status = 503;
+---
+<Help page={page} locale={locale} />

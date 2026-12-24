@@ -1,0 +1,84 @@
+{
+  "name": "@medalsocial/help",
+  "version": "0.0.0",
+  "description": "Medal Social help articles on any website: read them, draw them, find them",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871",
+  "author": "Medal Social",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Medal-Social/MedalSocial-SDK.git",
+    "directory": "packages/help"
+  },
+  "bugs": {
+    "url": "https://github.com/Medal-Social/MedalSocial-SDK/issues"
+  },
+  "homepage": "https://github.com/Medal-Social/MedalSocial-SDK/tree/dev/packages/help#readme",
+  "exports": {
+    "./core": {
+      "types": "./dist/core/index.d.mts",
+      "import": "./dist/core/index.mjs"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.mts",
+      "import": "./dist/react/index.mjs"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "clean": "rm -rf dist",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "verify:paths": "node scripts/verify-package-paths.mjs && node scripts/verify-core-runtime.mjs",
+    "prepublishOnly": "node scripts/guard-publish.mjs",
+    "size:budget": "node scripts/size-budget.mjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "keywords": [
+    "medal",
+    "help-center",
+    "docs",
+    "knowledge-base",
+    "typescript"
+  ],
+  "peerDependencies": {
+    "react": ">=19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "^0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsdown": "^0.23.7",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

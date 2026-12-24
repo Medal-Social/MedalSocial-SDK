@@ -17,6 +17,9 @@
     "packages/ordering": {
       "entry": ["scripts/*.mjs", "tests/support/server-only.ts"]
     },
+    "packages/help": {
+      "entry": ["scripts/*.mjs"]
+    },
     "examples/*": {}
   },
   "ignoreExportsUsedInFile": true,
