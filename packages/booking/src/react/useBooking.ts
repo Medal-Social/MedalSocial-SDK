@@ -1260,10 +1260,13 @@ export function useBooking(options: UseBookingOptions) {
         }
         stored = kit.attempts.readAttempt();
       } else if (stored.confirmed !== undefined) {
-        // Nobody known: a guest, or the owner whose profile could not be read.
-        // Hidden but kept, so the owner's next load still has the manage links.
-        if (account === null) stored = { nonce: crypto.randomUUID() };
-        else {
+        // A guest who then logged in as the address they booked with has it
+        // back. Otherwise, with either side unknown, it is hidden but kept: it
+        // may be the only copy of the manage links.
+        const guests = owner === null && account !== null && stored.confirmed.contact === account;
+        if (!guests && (account === null || owner === null)) {
+          stored = { nonce: crypto.randomUUID() };
+        } else if (!guests) {
           kit.attempts.clearAttempt();
           stored = kit.attempts.readAttempt();
         }
@@ -2098,7 +2101,11 @@ export function useBooking(options: UseBookingOptions) {
 
       if (!response.ok) {
         // `upstreamError` is «we still do not know»: the attempt survives it.
-        const definite = payload?.error !== undefined && payload.error !== 'upstreamError';
+        // So does a 429: Medal was not asked, so an earlier try may have booked.
+        const definite =
+          response.status !== 429 &&
+          payload?.error !== undefined &&
+          payload.error !== 'upstreamError';
         // `account.required` and the session gone: the login again, not an
         // error. Nothing else moves — the wizard keeps the hour, and «Bekreft»
         // turns back into the login over it.
@@ -2199,9 +2206,7 @@ export function useBooking(options: UseBookingOptions) {
           dispatch({ type: 'slotTaken' });
           return;
         }
-        if (payload?.error !== undefined && payload.error !== 'upstreamError') {
-          kit.attempts.clearAttempt();
-        }
+        if (definite) kit.attempts.clearAttempt();
         dispatch({ type: 'submitFailed', error: asSubmitFailure(payload?.error) });
         return;
       }
@@ -2226,7 +2231,12 @@ export function useBooking(options: UseBookingOptions) {
       // Kept, not cleared, so a refresh cannot take the manage links with it.
       kit.attempts.rememberConfirmed(
         current,
-        { bookings: confirmedBookings, submitted, calendarPath },
+        {
+          bookings: confirmedBookings,
+          submitted,
+          calendarPath,
+          contact: accountMarker(submission.contact.email),
+        },
         account
       );
       setPendingAttempt(null);

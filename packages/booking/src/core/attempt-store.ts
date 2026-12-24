@@ -118,6 +118,8 @@ export interface BookingAttempt {
     submitted: SubmittedVisit;
     /** The served calendar file (`paths.calendarPath`); absent on older saves. */
     calendarPath?: string | null;
+    /** The address it was booked with (`accountMarker`), `null` for none. */
+    contact?: string | null;
   };
 }
 

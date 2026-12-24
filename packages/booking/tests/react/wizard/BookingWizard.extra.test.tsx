@@ -2369,16 +2369,53 @@ describe('a stored visit and who opens the wizard', () => {
     expect(await screen.findByRole('heading', { name: /Timen er bekreftet/ })).toBeInTheDocument();
   });
 
-  it.each([
-    ['another account', { guardian: GUARDIAN }, SOMEBODY],
-    ['an account, for a guest’s visit', { guardian: GUARDIAN }, null],
-  ])('neither shows nor keeps a confirmation: %s', async (_label, viewer, owner) => {
+  it.each([['another account', { guardian: GUARDIAN }, SOMEBODY]])(
+    'neither shows nor keeps a confirmation: %s',
+    async (_label, viewer, owner) => {
+      stubApi();
+      attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, owner);
+      render(wizard(viewer));
+      await waitFor(() => expect(attempts.readAttempt().confirmed).toBeUndefined());
+      expect(screen.queryByRole('heading', { name: /Timen er bekreftet/ })).toBeNull();
+      expect(window.sessionStorage.getItem(attempts.ATTEMPT_STORAGE_KEY)).not.toContain('Theo');
+    }
+  );
+
+  it('gives a guest their confirmation back when they log in as the address they booked with', async () => {
     stubApi();
-    attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, owner);
-    render(wizard(viewer));
-    await waitFor(() => expect(attempts.readAttempt().confirmed).toBeUndefined());
-    expect(screen.queryByRole('heading', { name: /Timen er bekreftet/ })).toBeNull();
-    expect(window.sessionStorage.getItem(attempts.ATTEMPT_STORAGE_KEY)).not.toContain('Theo');
+    attempts.rememberConfirmed(attempts.readAttempt(), { ...CONFIRMED, contact: KARI });
+    expect((await settle({ guardian: GUARDIAN })).current.confirmed).not.toBeNull();
+  });
+
+  it.each([
+    ['another address', SOMEBODY],
+    ['no address', null],
+  ])(
+    'hides a guest’s confirmation with %s from an account, and keeps its links',
+    async (_l, contact) => {
+      stubApi();
+      attempts.rememberConfirmed(attempts.readAttempt(), { ...CONFIRMED, contact });
+      const stored = attempts.readAttempt();
+      expect((await settle({ guardian: GUARDIAN })).current.confirmed).toBeNull();
+      expect(attempts.readAttempt()).toEqual(stored);
+    }
+  );
+
+  it('keeps an unanswered visit whose retry the rate limit refused: it may be booked', async () => {
+    const { bodies } = stubApi({ create: { status: 429, body: { error: 'rateLimited' } } });
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    const stored = attempts.readAttempt();
+    const { result } = renderHook(() => useBooking(options({ guardian: GUARDIAN })));
+    await waitFor(() => expect(result.current.state.error).toBe('upstreamError'));
+    expect(attempts.readAttempt()).toEqual(stored);
+
+    // The next tap sends the same visit again.
+    await act(async () => {
+      await result.current.submit({ ...PENDING.submission, contact: { phone: '40000000' } });
+    });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(attempts.readAttempt()).toEqual(stored);
   });
 
   it('hides an account’s confirmation while nobody is known, and has it back on their next load', async () => {
