@@ -335,13 +335,16 @@ function rt(): BookingRuntime {
 }
 
 describe('the login actions over the rate limit', () => {
-  it('ask Medal nothing: «sent» for a code, «throttled» for a check and for Vipps', async () => {
+  it('ask Medal nothing and say so, rather than promise a code that never comes', async () => {
     const portal = { startLogin: vi.fn(), verifyLogin: vi.fn(), startVippsLogin: vi.fn() };
     const rateLimit = vi.fn((_scope: string) => true);
     request.headers.mockResolvedValue(new Headers({ host: 'salong.example' }));
     const actions = createPortalActions(testRuntime({ portal: portal as never }, { rateLimit }));
 
-    expect(await actions.startLogin({ email: 'kari@example.no' })).toEqual({ status: 'sent' });
+    expect(await actions.startLogin({ email: 'kari@example.no' })).toEqual({
+      ok: false,
+      reason: 'throttled',
+    });
     expect(await actions.verifyLogin({ email: 'kari@example.no', code: '123456' })).toEqual({
       ok: false,
       reason: 'throttled',

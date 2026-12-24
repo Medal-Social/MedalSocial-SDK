@@ -26,7 +26,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { accountMarker } from '../core/account-marker';
+import { accountMarker, ownsRecord, UNREAD_ACCOUNT } from '../core/account-marker';
 import { adClickOf, type BookingAdClick } from '../core/ad-click';
 import { adSourceOf, type BookingAdSource } from '../core/ad-source';
 import type { AgeRange } from '../core/age';
@@ -600,13 +600,17 @@ export function useBooking(options: UseBookingOptions) {
   const [arrivalExpired, setArrivalExpired] = useState(false);
   /** The gate is back because the session ran out — until the next login. */
   const [sessionLost, setSessionLost] = useState(false);
+  /** An earlier visit was sent, never answered, and is not this visitor's to re-send. */
+  const [unanswered, setUnanswered] = useState(false);
   const arrivedAsNow = arrivalExpired ? null : arrivedAs;
   // A login decides who the parent is, even one whose profile read failed:
   // falling back to who ARRIVED would hand account B the family and
   // details of account A, whose seats `signIn` has just let go.
   const guardian = signedIn === null ? arrivedAsNow : signedIn.guardian;
   /** Whose the tab's stored records are; `null` for a guest. */
-  const account = accountMarker(guardian?.email);
+  const account =
+    accountMarker(guardian?.email) ??
+    (signedIn !== null || arrivedAsNow !== null ? UNREAD_ACCOUNT : null);
 
   // The link, read ONCE, in the initialisers: a prefill that re-applied later
   // would answer questions the visitor has since changed their mind about.
@@ -1234,24 +1238,36 @@ export function useBooking(options: UseBookingOptions) {
   /** What the mount effect restores, in order; the replay when it started one. */
   function restoreFromStorage(): Promise<void> | null {
     let stored = kit.attempts.readAttempt();
+    const owner = stored.owner ?? null;
     // Another account's visit — or an account's, now that nobody is logged in
     // — is neither shown nor re-sent. An unanswered one keeps its nonce only,
     // as on `accountRequired`: the same parent's resend must meet it.
-    if ((stored.owner ?? null) !== account) {
-      const unanswered = stored.pending;
-      if (unanswered !== undefined) {
-        const { adClick, adSource } = unanswered.submission;
+    if (!ownsRecord(owner, account)) {
+      const sent = stored.pending;
+      if (sent !== undefined) {
+        const { adClick, adSource } = sent.submission;
         kit.attempts.releasePending(stored, adClick ?? null, adSource ?? null);
-        // The session ran out between two loads: the login again, over the
-        // same hour, with no name on the screen until somebody has logged in.
-        if (account === null && config.account.required && options.loginOffered !== false) {
+        // The session ran out, or began, between two loads: probably the same
+        // person. The same hour, with no name on the screen, and the login
+        // again where booking needs one — else word that it may be booked.
+        if (account === null || owner === null) {
           setAttempt(kit.attempts.readAttempt());
-          setSessionLost(true);
-          rebuildSubmitted(unanswered.submitted, true);
+          rebuildSubmitted(sent.submitted, true);
+          if (account === null && config.account.required && options.loginOffered !== false) {
+            setSessionLost(true);
+          } else setUnanswered(true);
           return null;
         }
-      } else if (stored.confirmed !== undefined) kit.attempts.clearAttempt();
-      stored = kit.attempts.readAttempt();
+        stored = kit.attempts.readAttempt();
+      } else if (stored.confirmed !== undefined) {
+        // Nobody known: a guest, or the owner whose profile could not be read.
+        // Hidden but kept, so the owner's next load still has the manage links.
+        if (account === null) stored = { nonce: crypto.randomUUID() };
+        else {
+          kit.attempts.clearAttempt();
+          stored = kit.attempts.readAttempt();
+        }
+      }
     }
     // A fresh link beats a remembered confirmation (not a pending attempt).
     if (linked && stored.confirmed !== undefined && stored.pending === undefined) {
@@ -1277,7 +1293,7 @@ export function useBooking(options: UseBookingOptions) {
       if (resuming) {
         const draft = kit.drafts.takeDraft();
         // A guest's draft is claimed by the login it waited for.
-        const theirs = draft?.owner === undefined || draft.owner === account;
+        const theirs = draft?.owner === undefined || ownsRecord(draft.owner, account);
         if (draft !== null && theirs) restoreDraft(draft);
       }
       return null;
@@ -2064,6 +2080,7 @@ export function useBooking(options: UseBookingOptions) {
     // Written before the request leaves: the body must be there if the answer is not.
     kit.attempts.rememberPending(current, { submission, submitted }, account);
     setPendingAttempt({ submission, submitted });
+    setUnanswered(false);
     if (sendOptions?.replay !== true && sendOptions?.pending !== true) rebookLink.current = null;
     try {
       const response = await fetch(`${api}/create`, {
@@ -2506,6 +2523,9 @@ export function useBooking(options: UseBookingOptions) {
       shape: restoreShape,
       linked,
       resuming,
+      /** A visit from before the login changed may be booked: say so. */
+      unanswered,
+      dismissUnanswered: () => setUnanswered(false),
     },
   };
 }

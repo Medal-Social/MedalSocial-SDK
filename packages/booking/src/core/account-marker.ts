@@ -1,4 +1,20 @@
 /**
+ * The owner of a record made while logged in as somebody the page could not
+ * read (a profile that failed, or one without an address): not a guest's, and
+ * no longer known whose.
+ */
+export const UNREAD_ACCOUNT = '?';
+
+/**
+ * Whether the visitor may have a record back. An `UNREAD_ACCOUNT` one goes to
+ * whoever is logged in — the login that made it is the one that lasts — and
+ * never to a guest.
+ */
+export function ownsRecord(owner: string | null, account: string | null): boolean {
+  return owner === account || (owner === UNREAD_ACCOUNT && account !== null);
+}
+
+/**
  * Whose a stored attempt, draft or «book again» name is: a short marker of
  * the account's address, or `null` for a guest. Kept beside the record so a
  * wizard opened by another account in the same tab — a shared tablet, a

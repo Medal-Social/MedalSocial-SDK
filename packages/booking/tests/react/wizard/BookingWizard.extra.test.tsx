@@ -2371,7 +2371,6 @@ describe('a stored visit and who opens the wizard', () => {
 
   it.each([
     ['another account', { guardian: GUARDIAN }, SOMEBODY],
-    ['nobody logged in', {}, SOMEBODY],
     ['an account, for a guest’s visit', { guardian: GUARDIAN }, null],
   ])('neither shows nor keeps a confirmation: %s', async (_label, viewer, owner) => {
     stubApi();
@@ -2380,6 +2379,49 @@ describe('a stored visit and who opens the wizard', () => {
     await waitFor(() => expect(attempts.readAttempt().confirmed).toBeUndefined());
     expect(screen.queryByRole('heading', { name: /Timen er bekreftet/ })).toBeNull();
     expect(window.sessionStorage.getItem(attempts.ATTEMPT_STORAGE_KEY)).not.toContain('Theo');
+  });
+
+  it('hides an account’s confirmation while nobody is known, and has it back on their next load', async () => {
+    stubApi();
+    attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, KARI);
+    const { nonce } = attempts.readAttempt();
+    const { result, unmount } = renderHook(() => useBooking(options()));
+    await waitFor(() => expect(result.current.restore.restoring).toBe(false));
+    expect(result.current.confirmed).toBeNull();
+    expect(attempts.readAttempt()).toMatchObject({
+      nonce,
+      confirmed: { bookings: [{ id: 'bk-1' }] },
+    });
+    unmount();
+    expect((await settle({ guardian: GUARDIAN })).current.confirmed).not.toBeNull();
+  });
+
+  it.each([
+    ['the session ran out where login is optional', {}, KARI],
+    ['a guest has logged in since', { guardian: GUARDIAN }, null],
+  ])(
+    'says an unanswered visit may be booked, and re-sends nothing: %s',
+    async (_l, viewer, owner) => {
+      const { urls } = stubApi();
+      const { nonce } = attempts.readAttempt();
+      attempts.rememberPending(attempts.readAttempt(), PENDING, owner);
+      const result = await settle(viewer);
+      expect(result.current.restore.unanswered).toBe(true);
+      expect(result.current.state.items).toHaveLength(1);
+      expect(JSON.stringify(result.current.state.items)).not.toContain('Theo');
+      expect(urls.filter((url) => url.includes('/create'))).toEqual([]);
+      expect(attempts.readAttempt()).toEqual({ nonce, adClick: null, adSource: null });
+    }
+  );
+
+  it('keeps that sentence on the screen until the visitor closes it', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, null);
+    render(wizard({ guardian: GUARDIAN }));
+    const notice = await screen.findByTestId('wizard-unanswered');
+    expect(notice).toHaveTextContent(String(TEST_LABELS['wizard.unanswered']));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Lukk' }));
+    expect(screen.queryByTestId('wizard-unanswered')).toBeNull();
   });
 
   it('never re-sends another account’s unanswered visit, and keeps its nonce', async () => {

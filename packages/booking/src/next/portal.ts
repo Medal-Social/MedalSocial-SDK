@@ -245,12 +245,15 @@ export function createPortalActions(rt: BookingRuntime) {
     /**
      * Ask for a code. Always «sent» — including when Medal is throttling this
      * address: a different answer would let anyone confirm which parents are
-     * customers by asking a few times.
+     * customers by asking a few times. The site's own limit is per visitor,
+     * whatever address they type, so it says so.
      */
-    async startLogin(input: unknown): Promise<{ status: 'sent' } | InvalidInput> {
+    async startLogin(
+      input: unknown
+    ): Promise<{ status: 'sent' } | InvalidInput | { ok: false; reason: 'throttled' }> {
       const parsed = schemas.startLogin.safeParse(input);
       if (!parsed.success) return invalid(parsed.error);
-      if (await isRateLimited(rt, 'portal/login/start')) return { status: 'sent' as const };
+      if (await isRateLimited(rt, 'portal/login/start')) return { ok: false, reason: 'throttled' };
       try {
         // The seam's own default when the site names no locale, as before the move.
         await (configuredLocale === undefined
