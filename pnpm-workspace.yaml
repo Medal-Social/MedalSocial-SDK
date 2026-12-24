@@ -5,6 +5,9 @@ packages:
 # Overrides hold the patched version of a transitive dependency until its
 # parent ships one; drop each once `pnpm audit` is clean without it.
 overrides:
+  # examples/astro-help only: astro > svgo > css-select asks for older majors.
+  'css-what@<8.1.0': ^8.1.0 # GHSA-4x64-245j-54h4 and 2 more
+  'css-select>domutils@<4.1.0': ^4.1.0 # GHSA-qx47-vpjg-465w and 5 more
   js-yaml: 4.3.2 # GHSA-2883-xcg3-v3hh, via @commitlint/cli and openapi-typescript
   # Patched versions for transitive dependencies whose parents pin an older one.
   # Each is scoped to the vulnerable versions only, so a newer major (undici 8)
@@ -14,7 +17,7 @@ overrides:
   'ws@>=8.0.0 <8.23.0': ^8.23.0 # GHSA-37g9-w4hg-h9qr, via miniflare
   'source-map-js@<1.2.2': ^1.2.2 # GHSA-68fv-2mgg-jv7q, via vite > postcss
   'minimatch@>=7.0.0 <11.0.8': ^11.0.8 # GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75, via typedoc
-  'vite@>=8.2.0 <8.2.4': ~8.2.4 # GHSA-587h-7wmj-h5pm, GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw and 4 more, vitest's auto-installed peer
+  'vite@>=8.2.0 <8.2.5': ~8.2.6 # GHSA-p4f5-76q4-ffq7, GHSA-587h-7wmj-h5pm, GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw and 4 more, vitest's auto-installed peer
   'next@>=16.4.0 <16.4.5': 16.4.6 # GHSA-mfr8-8qww-v76h, GHSA-vc7v-qv4w-wrv8, GHSA-7qx7-33qx-rqx2 and 4 more, @medalsocial/ordering's auto-installed peer
 
 # Neither package needs its lifecycle scripts to install correctly, and running

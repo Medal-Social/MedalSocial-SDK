@@ -1,0 +1,22 @@
+{
+  "name": "medalsocial-example-astro-help",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A minimal Astro help center on @medalsocial/help, against a mock Medal",
+  "scripts": {
+    "mock:medal": "node mock-medal/server.mjs",
+    "dev": "astro dev --port 4481",
+    "prebuild": "pnpm --filter @medalsocial/help run build",
+    "build": "astro build",
+    "start": "PORT=4481 HOST=127.0.0.1 node dist/server/entry.mjs"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.2.1",
+    "@astrojs/react": "^7.1.10",
+    "@medalsocial/help": "workspace:*",
+    "astro": "^7.5.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

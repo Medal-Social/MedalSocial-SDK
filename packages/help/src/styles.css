@@ -1,0 +1,146 @@
+/*
+ * Everything sits inside .mh and takes the site's own font and colours. Set
+ * --mh-accent, --mh-muted, --mh-line, --mh-soft, --mh-radius, --mh-width or --mh-heading-weight
+ * anywhere above it to change more. What the site puts inside (.mh-own) keeps the
+ * site's own look.
+ */
+.mh {
+  --_accent: var(--mh-accent, currentColor);
+  --_muted: var(--mh-muted, color-mix(in srgb, currentColor 72%, transparent));
+  --_line: var(--mh-line, color-mix(in srgb, currentColor 22%, transparent));
+  --_soft: var(--mh-soft, color-mix(in srgb, currentColor 7%, transparent));
+  --_radius: var(--mh-radius, 0.75rem);
+  max-inline-size: var(--mh-width, 44rem);
+  margin-inline: auto;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.mh a:not(:where(.mh-own *)) {
+  color: var(--_accent);
+  text-decoration-line: underline;
+  text-underline-offset: 0.2em;
+}
+/* Set again for sites whose reset makes a heading look like its text. */
+.mh :is(h1, h2, h3, h4):not(:where(.mh-own *)) {
+  font-weight: var(--mh-heading-weight, 700);
+}
+.mh h1:not(:where(.mh-own *)) {
+  font-size: 2em;
+  line-height: 1.2;
+}
+.mh h2:not(:where(.mh-own *)) {
+  font-size: 1.5em;
+}
+.mh h3:not(:where(.mh-own *)) {
+  font-size: 1.25em;
+}
+.mh h4:not(:where(.mh-own *)) {
+  font-size: 1em;
+}
+.mh blockquote:not(:where(.mh-own *)) {
+  border-inline-start: 3px solid var(--_line);
+  margin: 0 0 1em;
+  padding-inline-start: 1em;
+}
+.mh :is(h2, h3, h4):not(:where(.mh-own *)) {
+  line-height: 1.25;
+  margin-block: 2em 0.5em;
+  scroll-margin-block-start: 6rem;
+}
+.mh :is(p, ul, ol, figure, pre, details, .mh-table):not(:where(.mh-own *)) {
+  margin-block: 0 1em;
+}
+.mh ul:not(:where(.mh-own *)) {
+  list-style: disc;
+}
+.mh ol:not(:where(.mh-own *)) {
+  list-style: decimal;
+}
+.mh :is(ul, ol):not(:where(.mh-own *)) {
+  padding-inline-start: 1.5em;
+}
+.mh .mh-entries {
+  list-style: none;
+  padding: 0;
+}
+.mh .mh-entries > li {
+  border-block-end: 1px solid var(--_line);
+  padding-block: 0.9em;
+}
+.mh .mh-entries p,
+.mh .mh-updated,
+.mh figcaption:not(:where(.mh-own *)) {
+  color: var(--_muted);
+  font-size: 0.9em;
+  margin-block: 0.25em 0;
+}
+.mh figure:not(:where(.mh-own *)) {
+  margin-inline: 0;
+}
+.mh img:not(:where(.mh-own *)) {
+  block-size: auto;
+  border-radius: var(--_radius);
+  max-inline-size: 100%;
+}
+.mh pre:not(:where(.mh-own *)) {
+  background: var(--_soft);
+  border-radius: var(--_radius);
+  direction: ltr;
+  overflow-x: auto;
+  padding: 1em;
+  text-align: start;
+}
+.mh .mh-table {
+  /* Whole words, so that a wide table scrolls instead of being squeezed. */
+  overflow-wrap: break-word;
+  overflow-x: auto;
+}
+.mh table:not(:where(.mh-own *)) {
+  border-collapse: collapse;
+}
+.mh :is(th, td):not(:where(.mh-own *)) {
+  border: 1px solid var(--_line);
+  padding: 0.5em 0.75em;
+  text-align: start;
+  vertical-align: top;
+}
+.mh details:not(:where(.mh-own *)) {
+  border-block-end: 1px solid var(--_line);
+  padding-block: 0.75em;
+}
+.mh summary:not(:where(.mh-own *)) {
+  cursor: pointer;
+  font-weight: 600;
+}
+.mh-search {
+  display: flex;
+  gap: 0.5rem;
+  margin-block: 1rem 2rem;
+}
+.mh-search input {
+  border: 1px solid var(--_line);
+  border-radius: var(--_radius);
+  background: transparent;
+  color: inherit;
+  flex: 1;
+  /* 16px or more: a phone does not zoom in. */
+  font: inherit;
+  font-size: max(1rem, 16px);
+  min-block-size: 2.75rem;
+  min-inline-size: 0;
+  padding-inline: 0.9rem;
+}
+.mh-search button {
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: var(--_radius);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  min-block-size: 2.75rem;
+  padding-inline: 1.1rem;
+}
+.mh :is(a, button, input, summary):not(:where(.mh-own *)):focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: 2px;
+}
