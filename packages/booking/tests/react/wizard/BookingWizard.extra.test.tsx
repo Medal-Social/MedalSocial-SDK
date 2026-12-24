@@ -2613,6 +2613,21 @@ describe('a stored visit and who opens the wizard', () => {
     const result = await settle({ guardian: GUARDIAN });
     await act(async () => void (await result.current.submit(PENDING.submission)));
     expect(result.current.login.sessionLost).toBe(true);
+    expect(result.current.restore.unanswered).toBe(false);
+
+    // A login they cancelled: the hour is there, still theirs, with no name.
+    const back = await settle({});
+    expect(back.current.state.items).toHaveLength(1);
+    expect(JSON.stringify(back.current.state)).not.toContain('"Per"');
     expect(drafts.takeDraft()?.owner).toBe(KARI);
+  });
+
+  it('says a visit may be booked when its resend finds the session gone', async () => {
+    stubApi({ create: { status: 401, body: { error: 'accountRequired' } } });
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    const { result } = renderHook(() => useBooking(options({ guardian: GUARDIAN })));
+    await waitFor(() => expect(result.current.login.sessionLost).toBe(true));
+    expect(result.current.restore.unanswered).toBe(true);
+    expect(attempts.readAttempt().unanswered).toBe(true);
   });
 });

@@ -110,6 +110,9 @@ export function PortalDashboard(props: PortalDashboardProps) {
   const vippsFlash = props.vippsFlash ?? null;
   const familyHeading = labels['portal.family.heading'];
 
+  /** Whom the tab's stored names belong to, as the wizard knows them. */
+  const account = profile.email || profile.phone;
+
   return (
     <>
       <SessionTouch config={config} />
@@ -179,7 +182,7 @@ export function PortalDashboard(props: PortalDashboardProps) {
               <Heading id="portal-children-summary">{familyHeading}</Heading>
               <PortalChildCards
                 booking={booking}
-                account={profile.email}
+                account={account}
                 kids={kids}
                 variant="compact"
                 bookingHref={bookingHref}
@@ -187,7 +190,7 @@ export function PortalDashboard(props: PortalDashboardProps) {
             </section>
             <PortalRebookCards
               booking={booking}
-              account={profile.email}
+              account={account}
               suggestions={rebookSuggestions(bookings.past)}
               bookingHref={bookingHref}
             />
@@ -201,7 +204,7 @@ export function PortalDashboard(props: PortalDashboardProps) {
               {/* No empty sentence: the editor right below says so, and is where one is added. */}
               <PortalChildCards
                 booking={booking}
-                account={profile.email}
+                account={account}
                 kids={kids}
                 bookingHref={bookingHref}
                 empty={null}
@@ -243,6 +246,7 @@ export function PortalDashboard(props: PortalDashboardProps) {
               <PortalEmailChange
                 booking={booking}
                 email={profile.email}
+                phone={profile.phone}
                 vippsLinked={profile.vippsLinked}
                 startVippsLink={actions.startVippsLink}
               />

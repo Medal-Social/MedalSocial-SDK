@@ -4,6 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UNREAD_ACCOUNT } from '../../src/core/account-marker';
 import { ATTEMPT_TTL_MS, createAttemptStore } from '../../src/core/attempt-store';
 import { PARITY_CONFIG } from '../support/parity-config';
 
@@ -43,6 +44,33 @@ describe('createAttemptStore', () => {
     expect(store.readAttempt()).toEqual({ nonce: first.nonce });
     expect(JSON.parse(window.sessionStorage.getItem(KEY) ?? '{}')).toMatchObject({
       nonce: first.nonce,
+    });
+  });
+
+  describe('moveOwner', () => {
+    const confirmed = { bookings: [], submitted: SUBMITTED, contact: 'old' };
+    const moved = (contact: string, owner: string | null, sure?: boolean) => {
+      store.rememberConfirmed({ nonce: 'n' }, { ...confirmed, contact }, owner);
+      store.moveOwner('old', 'new', sure);
+      const { owner: now, confirmed: kept } = store.readAttempt();
+      return [now, kept?.contact];
+    };
+
+    it('takes along what the account owns, or booked as a guest with the address', () => {
+      expect(moved('old', 'old')).toEqual(['new', 'new']);
+      expect(moved('old', null)).toEqual([undefined, 'new']);
+    });
+
+    it('leaves what is somebody else’s', () => {
+      expect(moved('other', 'someone')).toEqual(['someone', 'other']);
+      expect(moved('other', null)).toEqual([undefined, 'other']);
+      window.sessionStorage.clear();
+      store.moveOwner('old', 'new');
+      expect(window.sessionStorage.getItem(KEY)).toBeNull();
+    });
+
+    it('keeps it for a login as the new address when the change is not certain', () => {
+      expect(moved('old', 'old', false)).toEqual([UNREAD_ACCOUNT, 'new']);
     });
   });
 

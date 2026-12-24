@@ -1,3 +1,4 @@
+import { UNREAD_ACCOUNT } from './account-marker';
 import type { BookingAdClick } from './ad-click';
 import type { BookingAdSource } from './ad-source';
 import type { WizardItem, WizardState } from './machine';
@@ -151,8 +152,11 @@ export interface AttemptStore {
   ): void;
   /** The visitor closed the notice about an unanswered visit. */
   dismissUnanswered(): void;
-  /** The account's address changed: what it owns goes with it. */
-  moveOwner(from: string | null, to: string | null): void;
+  /**
+   * The account's address changed: what it owns, or booked with that address,
+   * goes with it. Not `sure` it changed: kept for a login as the new one.
+   */
+  moveOwner(from: string | null, to: string | null, sure?: boolean): void;
   /** Drop it all; `unanswered` keeps the notice about an earlier visit, under a new nonce. */
   clearAttempt(unanswered?: boolean): void;
 }
@@ -270,11 +274,19 @@ export function createAttemptStore(namespace: string): AttemptStore {
     write(attempt);
   }
 
-  function moveOwner(from: string | null, to: string | null): void {
+  function moveOwner(from: string | null, to: string | null, sure = true): void {
     const stored = readStored();
-    if (stored === null || from === null || stored.owner !== from) return;
+    if (stored === null || from === null) return;
     const { at: _at, ...attempt } = stored;
-    write({ ...attempt, owner: to });
+    const owned = attempt.owner === from;
+    const { confirmed } = attempt;
+    const theirs = confirmed !== undefined && (owned || confirmed.contact === from);
+    if (!owned && !theirs) return;
+    write({
+      ...attempt,
+      ...(owned ? { owner: sure ? to : UNREAD_ACCOUNT } : {}),
+      ...(theirs ? { confirmed: { ...confirmed, contact: to } } : {}),
+    });
   }
 
   /**

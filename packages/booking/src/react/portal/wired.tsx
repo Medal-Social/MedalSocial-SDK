@@ -314,7 +314,7 @@ export function PortalChildCards({
 }: Wired & {
   kids: ChildSummary[];
   /** The logged-in address, so a stashed name is theirs alone. */
-  account?: string;
+  account?: string | null;
   bookingHref?: string;
   variant?: ChildCardsVariant;
   empty?: ReactNode;
@@ -353,7 +353,7 @@ export function PortalRebookCards({
   suggestions: RebookSuggestion[];
   bookingHref?: string;
   /** The logged-in address, so a stashed name is theirs alone. */
-  account?: string;
+  account?: string | null;
 }) {
   const { kit } = booking;
   return (

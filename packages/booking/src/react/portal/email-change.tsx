@@ -118,6 +118,8 @@ export interface PortalEmailChangeProps {
   booking: ResolvedBooking;
   /** The address on file. */
   email: string;
+  /** What this tab's stored booking knows the profile by where it has no address: its phone. */
+  phone?: string | null;
   /** Whether a Vipps login is linked now — a change unlinks it, and the success says so. */
   vippsLinked?: boolean;
   /** «Reconnect Vipps» on the success, where the app can start a link. */
@@ -129,6 +131,7 @@ export interface PortalEmailChangeProps {
 export function PortalEmailChange({
   booking,
   email,
+  phone = null,
   vippsLinked = false,
   startVippsLink,
   resendDelayMs = EMAIL_CHANGE_RESEND_DELAY_MS,
@@ -224,16 +227,18 @@ export function PortalEmailChange({
     }
     setError(null);
     setStatus(null);
+    const known = accountMarker(email || phone);
     startTransition(async () => {
       const answer = await post<VerifyAnswer>(`${api}/email/verify`, { code: value });
       if (answer.ok) {
         // A booking this tab remembers is still theirs under the new address.
-        kit.attempts.moveOwner(accountMarker(email), accountMarker(answer.email));
+        kit.attempts.moveOwner(known, accountMarker(answer.email));
         setStep({ kind: 'done', email: answer.email, signedIn: answer.signedIn });
         return;
       }
       if (answer.reason === 'session') return toLogin();
       if (answer.reason === 'unconfirmed') {
+        kit.attempts.moveOwner(known, accountMarker(to), false);
         setStep({ kind: 'unconfirmed', email: to });
         return;
       }

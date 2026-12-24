@@ -49,6 +49,7 @@ const session = {
   renewPortalSession: vi.fn<(token: string) => Promise<void>>(),
 };
 const vippsLink = {
+  readBrowserBinding: vi.fn(async () => null),
   writeBrowserBinding: vi.fn(async () => {}),
   clearBrowserBinding: vi.fn(async () => {}),
 };

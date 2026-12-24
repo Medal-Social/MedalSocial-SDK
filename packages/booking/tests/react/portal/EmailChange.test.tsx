@@ -11,7 +11,7 @@ const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 import type { VippsLinkStartResult } from '@medalsocial/meda/booking';
-import { accountMarker } from '../../../src/core/account-marker';
+import { accountMarker, UNREAD_ACCOUNT } from '../../../src/core/account-marker';
 import { createStores } from '../../../src/core/stores';
 import { PortalEmailChange } from '../../../src/react/portal/email-change';
 import { TEST_LABELS } from '../../support/labels';
@@ -34,13 +34,22 @@ function answer(status: number, body: unknown) {
   return Promise.resolve(Response.json(body, { status }));
 }
 
-function Subject({ vippsLinked = false }: { vippsLinked?: boolean }) {
+function Subject({
+  vippsLinked = false,
+  email = 'kari@example.com',
+  phone,
+}: {
+  vippsLinked?: boolean;
+  email?: string;
+  phone?: string;
+}) {
   return (
     <Kit>
       {(booking) => (
         <PortalEmailChange
           booking={booking}
-          email="kari@example.com"
+          email={email}
+          phone={phone}
           vippsLinked={vippsLinked}
           startVippsLink={startVippsLink}
           resendDelayMs={30_000}
@@ -106,6 +115,26 @@ describe('PortalEmailChange', () => {
       accountMarker('kari.ny@example.com')
     );
     expect(await change('somebody-else')).toBe('somebody-else');
+  });
+
+  it('knows a profile without an address by its phone, and keeps a booking an unsure change may have moved', async () => {
+    const { readAttempt, rememberPending } = createStores(PARITY_CONFIG.storageNamespace);
+    const phone = '+4740000000';
+    fetchMock.mockImplementation((input) =>
+      String(input).endsWith('/email/start')
+        ? answer(200, { ok: true, to: null })
+        : answer(502, { ok: false, reason: 'unconfirmed' })
+    );
+    rememberPending(
+      readAttempt(),
+      {} as Parameters<typeof rememberPending>[1],
+      accountMarker(phone)
+    );
+    render(<Subject email="" phone={phone} />);
+    await openAndSend();
+    await enterCode('007123');
+    await screen.findByText(label('emailChange.unconfirmedTitle'));
+    expect(readAttempt().owner).toBe(UNREAD_ACCOUNT);
   });
 
   it('walks both steps: sends the code, verifies it, and says where mail now goes', async () => {

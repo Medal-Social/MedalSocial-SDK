@@ -209,6 +209,13 @@ describe('PortalDashboard', () => {
     expect(takeRebookWho(accountMarker('someone@else.example'))).toBeNull();
   });
 
+  it('stashes it for the phone of a profile without an address', () => {
+    dashboard({ profile: { ...PROFILE, email: '', phone: '+4740000000' } });
+    fireEvent.click(within(section('Oversikt')).getByRole('link', { name: /Bestill for Jonas/ }));
+    const { takeRebookWho } = createRebookStore(PARITY_CONFIG.storageNamespace);
+    expect(takeRebookWho(accountMarker('+4740000000'))).toBe('Jonas');
+  });
+
   it('draws the family tab: the cards with the usual stylist, then the editor', () => {
     dashboard({
       profile: { ...PROFILE, family: [{ ...JONAS, preferredResourceId: 'res-bjarne' }] },

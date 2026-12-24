@@ -173,6 +173,18 @@ function draftItem(item: WizardItem, idOnly = false): WizardDraftItem {
   };
 }
 
+/** A draft with no typed name or birth year in it: whoever is looking may be somebody else. */
+function namelessDraft(draft: WizardDraft): WizardDraft {
+  return {
+    ...draft,
+    items: draft.items.map((item) => ({
+      ...item,
+      bookedForName: null,
+      bookedForBirthYear: null,
+    })),
+  };
+}
+
 /** How long a replayed submission may take before the restore gate gives up. */
 const REPLAY_TIMEOUT_MS = 15_000;
 
@@ -1303,8 +1315,15 @@ export function useBooking(options: UseBookingOptions) {
       if (resuming) {
         const draft = kit.drafts.takeDraft();
         // A guest's draft is claimed by the login it waited for.
-        const theirs = draft?.owner === undefined || ownsRecord(draft.owner, account);
-        if (draft !== null && theirs) restoreDraft(draft);
+        if (draft === null) return null;
+        const owner = draft.owner ?? null;
+        if (owner === null || ownsRecord(owner, account)) restoreDraft(draft);
+        else if (!isKnownAccount(owner) || !isKnownAccount(account)) {
+          // A login cancelled over an expired session: the hour, still that
+          // account's, with no name on the screen.
+          lapsed.current = owner;
+          restoreDraft(namelessDraft(draft));
+        }
       }
       return null;
     }
@@ -2093,7 +2112,8 @@ export function useBooking(options: UseBookingOptions) {
     setPendingAttempt({ submission, submitted });
     // Until a confirmation: a refusal can be the earlier visit holding the hour.
     const warned = kit.attempts.readAttempt().unanswered === true;
-    if (sendOptions?.replay !== true && sendOptions?.pending !== true) rebookLink.current = null;
+    const resent = sendOptions?.replay === true || sendOptions?.pending === true;
+    if (!resent) rebookLink.current = null;
     try {
       const response = await fetch(`${api}/create`, {
         method: 'POST',
@@ -2113,8 +2133,7 @@ export function useBooking(options: UseBookingOptions) {
         // So does a 429 on a resend: an earlier try may have booked. On a first
         // try nothing has, and the visitor may change it before the next.
         const limited = response.status === 429;
-        const firstLimited =
-          limited && sendOptions?.replay !== true && sendOptions?.pending !== true;
+        const firstLimited = limited && !resent;
         const definite =
           firstLimited ||
           (!limited && payload?.error !== undefined && payload.error !== 'upstreamError');
@@ -2133,7 +2152,7 @@ export function useBooking(options: UseBookingOptions) {
               current,
               submission.adClick ?? null,
               submission.adSource ?? null,
-              warned
+              warned || resent
             );
           } else kit.attempts.clearAttempt(warned);
           setPendingAttempt(null);
@@ -2144,6 +2163,7 @@ export function useBooking(options: UseBookingOptions) {
           sendOptions?.replay === true ||
           (sendOptions?.pending === true && rebookLink.current !== null);
         if (sessionGone) {
+          if (resent) setUnanswered(true);
           lapsed.current = account;
           setSignedIn(null);
           setArrivalExpired(true);
@@ -2156,9 +2176,7 @@ export function useBooking(options: UseBookingOptions) {
           // it SENT is rebuilt under the gate — the one whose key a resend
           // after the login has to meet. Any other send is the machine's own.
           if (options.loginOffered !== false) {
-            if (sendOptions?.replay === true || sendOptions?.pending === true) {
-              rebuildSubmitted(submitted);
-            }
+            if (resent) rebuildSubmitted(submitted);
             return;
           }
         }
@@ -2272,11 +2290,8 @@ export function useBooking(options: UseBookingOptions) {
     rebookLink.current = null;
     const { items, resourceIds } = submitted;
     // Nobody is logged in now: a saved child goes back by id alone (`draftItem`).
-    restoreDraft({
-      items: items.map((item) => ({
-        ...draftItem(item, true),
-        ...(nameless ? { bookedForName: null, bookedForBirthYear: null } : {}),
-      })),
+    const draft: WizardDraft = {
+      items: items.map((item) => draftItem(item, true)),
       resourceId: null,
       partyMode: submitted.partyMode,
       startTs: submitted.startTs,
@@ -2286,7 +2301,8 @@ export function useBooking(options: UseBookingOptions) {
           ? (resourceIds as string[])
           : null,
       savedAt: Date.now(),
-    });
+    };
+    restoreDraft(nameless ? namelessDraft(draft) : draft);
   }
 
   /** «Book again» on the confirmation: a clean wizard with a fresh attempt. */

@@ -41,6 +41,7 @@ const nextPath = vi.hoisted(() => ({
 /** SP10's browser binding: a fixed value, and the cookie write recorded. */
 const binding = vi.hoisted(() => ({
   mintBrowserBinding: vi.fn(() => 'binding-0123456789-abcdefghijklmnopqrstuvwx'),
+  readBrowserBinding: vi.fn<() => Promise<string | null>>(async () => null),
   writeBrowserBinding: vi.fn<(value: string) => Promise<void>>(async () => {}),
   clearBrowserBinding: vi.fn<() => Promise<void>>(async () => {}),
 }));
@@ -236,6 +237,19 @@ describe('startVippsLoginAction', () => {
     expect(binding.writeBrowserBinding.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(startVippsLogin).mock.invocationCallOrder[0]
     );
+  });
+
+  it('keeps the binding another tab’s login started with, also when this start fails', async () => {
+    const held = 'held-by-another-tab';
+    binding.readBrowserBinding.mockResolvedValueOnce(held).mockResolvedValueOnce(held);
+    vi.mocked(startVippsLogin).mockResolvedValueOnce({ authorizeUrl: AUTHORIZE });
+    await expect(startVippsLoginAction(null)).rejects.toThrow('NEXT_REDIRECT');
+    expect(binding.writeBrowserBinding).toHaveBeenCalledWith(held);
+    expect(startVippsLogin).toHaveBeenCalledWith(expect.objectContaining({ browserBinding: held }));
+
+    vi.mocked(startVippsLogin).mockRejectedValueOnce(new Error('down'));
+    await startVippsLoginAction(null);
+    expect(binding.clearBrowserBinding).not.toHaveBeenCalled();
   });
 
   it('clears the binding again when the start fails: no callback will spend it', async () => {

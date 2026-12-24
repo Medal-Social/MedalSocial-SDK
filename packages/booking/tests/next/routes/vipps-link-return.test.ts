@@ -99,7 +99,7 @@ describe('GET /min-side/vipps/koble', () => {
     expect(response.headers.get('location')).not.toContain(GRANT);
   });
 
-  it('spends the binding on every answer Medal gives about the grant — 404 burns it too', async () => {
+  it('keeps the binding for another tab’s login when Medal refuses the grant', async () => {
     vi.mocked(completeVippsLink).mockResolvedValue('conflict');
     await expectRedirect(await get(withGrant()), HOME);
     expect(writeVippsLinkFlash).toHaveBeenLastCalledWith('link_conflict');
@@ -108,7 +108,7 @@ describe('GET /min-side/vipps/koble', () => {
     await expectRedirect(await get(withGrant()), HOME);
     expect(writeVippsLinkFlash).toHaveBeenLastCalledWith('link_failed');
 
-    expect(clearBrowserBinding).toHaveBeenCalledTimes(2);
+    expect(clearBrowserBinding).not.toHaveBeenCalled();
     expect(writeVippsLinkFlash).not.toHaveBeenCalledWith('linked');
   });
 
