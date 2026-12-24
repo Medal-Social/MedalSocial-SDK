@@ -5,7 +5,7 @@ packages:
 # Overrides hold the patched version of a transitive dependency until its
 # parent ships one; drop each once `pnpm audit` is clean without it.
 overrides:
-  # examples/astro-help only: astro > svgo > css-select 5 asks for older majors.
+  # examples/astro-help only: astro > svgo > css-select asks for older majors.
   'css-what@<8.1.0': ^8.1.0 # GHSA-4x64-245j-54h4 and 2 more
   'css-select>domutils@<4.1.0': ^4.1.0 # GHSA-qx47-vpjg-465w and 5 more
   js-yaml: 4.3.2 # GHSA-2883-xcg3-v3hh, via @commitlint/cli and openapi-typescript
