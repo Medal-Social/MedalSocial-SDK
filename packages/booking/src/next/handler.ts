@@ -230,8 +230,12 @@ export function createBookingHandlerFor(rt: BookingRuntime): BookingHandler {
     const response = await dispatch(method, request, found);
     if (response === null) {
       // Refused by the site's rate limiter: answered, never logged (`logFailure`).
+      // The portal's forms read `reason`, as from Medal's own throttling.
+      const portal = typeof found === 'object' && found?.scope.startsWith('portal/');
       return NextResponse.json(
-        { error: 'rateLimited' },
+        portal
+          ? { ok: false, reason: 'throttled', error: 'rateLimited' }
+          : { error: 'rateLimited' },
         { status: 429, headers: { 'Cache-Control': 'no-store' } }
       );
     }

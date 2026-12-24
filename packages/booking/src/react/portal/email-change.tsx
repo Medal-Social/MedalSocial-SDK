@@ -24,6 +24,7 @@ import { Field, Input, Sheet } from '@medalsocial/meda/primitives';
 import { XIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useId, useRef, useState, useTransition } from 'react';
+import { accountMarker } from '../../core/account-marker';
 import { isEmailAddress } from '../../core/email';
 import { fill, labelText } from '../../core/labels';
 import type { PortalActions } from '../actions';
@@ -216,7 +217,7 @@ export function PortalEmailChange({
   }
 
   /** Only drawn on the code step. While a check runs the code is read-only and «Bekreft» disabled. */
-  function verify(value: string, email: string) {
+  function verify(value: string, to: string) {
     if (!/^\d{6}$/.test(value)) {
       setError(labelText(labels['emailChange.invalidCode']));
       return;
@@ -226,12 +227,14 @@ export function PortalEmailChange({
     startTransition(async () => {
       const answer = await post<VerifyAnswer>(`${api}/email/verify`, { code: value });
       if (answer.ok) {
+        // A booking this tab remembers is still theirs under the new address.
+        kit.attempts.moveOwner(accountMarker(email), accountMarker(answer.email));
         setStep({ kind: 'done', email: answer.email, signedIn: answer.signedIn });
         return;
       }
       if (answer.reason === 'session') return toLogin();
       if (answer.reason === 'unconfirmed') {
-        setStep({ kind: 'unconfirmed', email });
+        setStep({ kind: 'unconfirmed', email: to });
         return;
       }
       const text = failureText(labels, answer, labelText(labels['emailChange.invalidCode']));

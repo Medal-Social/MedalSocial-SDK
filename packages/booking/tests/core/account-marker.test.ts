@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { accountMarker, ownsRecord, UNREAD_ACCOUNT } from '../../src/core/account-marker';
+import {
+  accountMarker,
+  isKnownAccount,
+  ownsRecord,
+  UNREAD_ACCOUNT,
+} from '../../src/core/account-marker';
 
 describe('accountMarker', () => {
   it('is one marker per address, however it is written, and never the address', () => {
@@ -25,8 +30,10 @@ describe('ownsRecord', () => {
     expect(ownsRecord(null, 'kari')).toBe(false);
   });
 
-  it('gives an unread login’s record to a login, never to a guest', () => {
-    expect(ownsRecord(UNREAD_ACCOUNT, 'kari')).toBe(true);
+  it('is never an unread login’s: two of them can be two people', () => {
+    expect(ownsRecord(UNREAD_ACCOUNT, 'kari')).toBe(false);
     expect(ownsRecord(UNREAD_ACCOUNT, null)).toBe(false);
+    expect(ownsRecord(UNREAD_ACCOUNT, UNREAD_ACCOUNT)).toBe(false);
+    expect([null, UNREAD_ACCOUNT, 'kari'].map(isKnownAccount)).toEqual([false, false, true]);
   });
 });

@@ -5,13 +5,14 @@
  */
 export const UNREAD_ACCOUNT = '?';
 
-/**
- * Whether the visitor may have a record back. An `UNREAD_ACCOUNT` one goes to
- * whoever is logged in — the login that made it is the one that lasts — and
- * never to a guest.
- */
+/** Whether a marker names one account: neither a guest nor a login nobody could read. */
+export function isKnownAccount(marker: string | null): marker is string {
+  return marker !== null && marker !== UNREAD_ACCOUNT;
+}
+
+/** Whether a record is the visitor's own. An `UNREAD_ACCOUNT` one is nobody's: two can differ. */
 export function ownsRecord(owner: string | null, account: string | null): boolean {
-  return owner === account || (owner === UNREAD_ACCOUNT && account !== null);
+  return owner === account && owner !== UNREAD_ACCOUNT;
 }
 
 /**

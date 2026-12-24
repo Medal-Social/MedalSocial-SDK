@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }));
 
-import { accountMarker } from '../../../src/core/account-marker';
+import { accountMarker, UNREAD_ACCOUNT } from '../../../src/core/account-marker';
 import { createAttemptStore } from '../../../src/core/attempt-store';
 import { resolveBookingConfig } from '../../../src/core/config';
 import { createDraftStore } from '../../../src/core/draft-store';
@@ -2381,10 +2381,28 @@ describe('a stored visit and who opens the wizard', () => {
     }
   );
 
-  it('gives a guest their confirmation back when they log in as the address they booked with', async () => {
+  it.each([
+    ['a guest', null],
+    ['a login nobody could read', UNREAD_ACCOUNT],
+  ])(
+    'gives %s their confirmation back at a login as the address they booked with',
+    async (_l, owner) => {
+      stubApi();
+      attempts.rememberConfirmed(attempts.readAttempt(), { ...CONFIRMED, contact: KARI }, owner);
+      expect((await settle({ guardian: GUARDIAN })).current.confirmed).not.toBeNull();
+    }
+  );
+
+  it('shows an unread login’s confirmation to no other account, and keeps it', async () => {
     stubApi();
-    attempts.rememberConfirmed(attempts.readAttempt(), { ...CONFIRMED, contact: KARI });
-    expect((await settle({ guardian: GUARDIAN })).current.confirmed).not.toBeNull();
+    attempts.rememberConfirmed(
+      attempts.readAttempt(),
+      { ...CONFIRMED, contact: SOMEBODY },
+      UNREAD_ACCOUNT
+    );
+    const stored = attempts.readAttempt();
+    expect((await settle({ guardian: GUARDIAN })).current.confirmed).toBeNull();
+    expect(attempts.readAttempt()).toEqual(stored);
   });
 
   it.each([
@@ -2436,6 +2454,7 @@ describe('a stored visit and who opens the wizard', () => {
   it.each([
     ['the session ran out where login is optional', {}, KARI],
     ['a guest has logged in since', { guardian: GUARDIAN }, null],
+    ['a login nobody could read made it', { guardian: GUARDIAN }, UNREAD_ACCOUNT],
   ])(
     'says an unanswered visit may be booked, and re-sends nothing: %s',
     async (_l, viewer, owner) => {
@@ -2447,9 +2466,43 @@ describe('a stored visit and who opens the wizard', () => {
       expect(result.current.state.items).toHaveLength(1);
       expect(JSON.stringify(result.current.state.items)).not.toContain('Theo');
       expect(urls.filter((url) => url.includes('/create'))).toEqual([]);
-      expect(attempts.readAttempt()).toEqual({ nonce, adClick: null, adSource: null });
+      expect(attempts.readAttempt()).toEqual({
+        nonce,
+        adClick: null,
+        adSource: null,
+        unanswered: true,
+      });
     }
   );
+
+  it('says it again after a reload, until the visitor closes it', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    await settle({});
+    const again = await settle({});
+    expect(again.current.restore.unanswered).toBe(true);
+    act(() => again.current.restore.dismissUnanswered());
+    expect(again.current.restore.unanswered).toBe(false);
+    expect((await settle({})).current.restore.unanswered).toBe(false);
+  });
+
+  it('opens on the link they followed, not the unanswered visit, and says both', async () => {
+    stubApi();
+    location.search = `?service=${KIDS.id}`;
+    attempts.rememberPending(attempts.readAttempt(), PENDING, null);
+    const result = await settle({ guardian: GUARDIAN });
+    expect(result.current.restore.unanswered).toBe(true);
+    expect(result.current.state.pendingService?.id).toBe(KIDS.id);
+    expect(result.current.state.items).toEqual([]);
+  });
+
+  it('uses up a stashed name an unanswered visit came before', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, null);
+    rebook.stashRebookWho('Jonas', KARI);
+    await settle({ guardian: GUARDIAN });
+    expect(rebook.takeRebookWho(KARI)).toBeNull();
+  });
 
   it('keeps that sentence on the screen until the visitor closes it', async () => {
     stubApi();
@@ -2476,6 +2529,7 @@ describe('a stored visit and who opens the wizard', () => {
     const config = { ...PARITY_CONFIG, account: { ...PARITY_CONFIG.account, required: true } };
     const result = await settle({ config });
     expect(result.current.login.sessionLost).toBe(true);
+    expect(result.current.restore.unanswered).toBe(true);
     expect(result.current.state.items).toHaveLength(1);
     expect(JSON.stringify(result.current.state)).not.toContain('Theo');
     expect(urls.filter((url) => url.includes('/create'))).toEqual([]);

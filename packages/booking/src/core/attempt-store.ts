@@ -110,6 +110,8 @@ export interface BookingAttempt {
   adClick?: BookingAdClick | null;
   /** The ad source a released submission carried, `null` for none. Kept for the same reason. */
   adSource?: BookingAdSource | null;
+  /** A released submission may be booked, and the visitor has not closed the notice saying so. */
+  unanswered?: true;
   /** Sent, with no answer yet seen. Replayed on the next load. */
   pending?: { submission: BookingSubmission; submitted: SubmittedVisit };
   /** Answered. Kept so a refresh cannot take the manage links with it. */
@@ -144,8 +146,13 @@ export interface AttemptStore {
   releasePending(
     attempt: BookingAttempt,
     adClick?: BookingAdClick | null,
-    adSource?: BookingAdSource | null
+    adSource?: BookingAdSource | null,
+    unanswered?: boolean
   ): void;
+  /** The visitor closed the notice about an unanswered visit. */
+  dismissUnanswered(): void;
+  /** The account's address changed: what it owns goes with it. */
+  moveOwner(from: string | null, to: string | null): void;
   clearAttempt(): void;
 }
 
@@ -245,9 +252,22 @@ export function createAttemptStore(namespace: string): AttemptStore {
   function releasePending(
     attempt: BookingAttempt,
     adClick: BookingAdClick | null = null,
-    adSource: BookingAdSource | null = null
+    adSource: BookingAdSource | null = null,
+    unanswered = false
   ): void {
-    write({ nonce: attempt.nonce, adClick, adSource });
+    write({ nonce: attempt.nonce, adClick, adSource, ...(unanswered ? { unanswered } : {}) });
+  }
+
+  function dismissUnanswered(): void {
+    const { unanswered: _closed, ...attempt } = readAttempt();
+    write(attempt);
+  }
+
+  function moveOwner(from: string | null, to: string | null): void {
+    const stored = readStored();
+    if (stored === null || from === null || stored.owner !== from) return;
+    const { at: _at, ...attempt } = stored;
+    write({ ...attempt, owner: to });
   }
 
   /**
@@ -274,6 +294,8 @@ export function createAttemptStore(namespace: string): AttemptStore {
     rememberPending,
     rememberConfirmed,
     releasePending,
+    dismissUnanswered,
+    moveOwner,
     clearAttempt,
   };
 }

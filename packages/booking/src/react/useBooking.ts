@@ -26,7 +26,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { accountMarker, ownsRecord, UNREAD_ACCOUNT } from '../core/account-marker';
+import { accountMarker, isKnownAccount, ownsRecord, UNREAD_ACCOUNT } from '../core/account-marker';
 import { adClickOf, type BookingAdClick } from '../core/ad-click';
 import { adSourceOf, type BookingAdSource } from '../core/ad-source';
 import type { AgeRange } from '../core/age';
@@ -1240,38 +1240,43 @@ export function useBooking(options: UseBookingOptions) {
     let stored = kit.attempts.readAttempt();
     const owner = stored.owner ?? null;
     // Another account's visit — or an account's, now that nobody is logged in
-    // — is neither shown nor re-sent. An unanswered one keeps its nonce only,
-    // as on `accountRequired`: the same parent's resend must meet it.
+    // — is neither shown nor re-sent.
     if (!ownsRecord(owner, account)) {
+      // With either side unknown it may still be this visitor's own.
+      const unsure = !isKnownAccount(owner) || !isKnownAccount(account);
       const sent = stored.pending;
       if (sent !== undefined) {
+        // It keeps its nonce only, as on `accountRequired`: the same parent's
+        // resend must meet it.
         const { adClick, adSource } = sent.submission;
-        kit.attempts.releasePending(stored, adClick ?? null, adSource ?? null);
-        // The session ran out, or began, between two loads: probably the same
-        // person. The same hour, with no name on the screen, and the login
-        // again where booking needs one — else word that it may be booked.
-        if (account === null || owner === null) {
-          setAttempt(kit.attempts.readAttempt());
+        kit.attempts.releasePending(stored, adClick ?? null, adSource ?? null, unsure);
+        stored = kit.attempts.readAttempt();
+        // Probably the same person, whose session ran out or began between two
+        // loads: the same hour with no name on the screen, and the login again
+        // where booking needs one. A link they just followed comes first.
+        if (unsure && !linked) {
+          kit.rebook.takeRebookWho(account);
+          setAttempt(stored);
+          setUnanswered(true);
           rebuildSubmitted(sent.submitted, true);
           if (account === null && config.account.required && options.loginOffered !== false) {
             setSessionLost(true);
-          } else setUnanswered(true);
+          }
           return null;
         }
-        stored = kit.attempts.readAttempt();
       } else if (stored.confirmed !== undefined) {
-        // A guest who then logged in as the address they booked with has it
-        // back. Otherwise, with either side unknown, it is hidden but kept: it
-        // may be the only copy of the manage links.
-        const guests = owner === null && account !== null && stored.confirmed.contact === account;
-        if (!guests && (account === null || owner === null)) {
-          stored = { nonce: crypto.randomUUID() };
-        } else if (!guests) {
+        // A login as the address it was booked with has it back. Otherwise it
+        // is hidden but kept while unsure: it may be the only copy of the
+        // manage links.
+        const theirs = isKnownAccount(account) && stored.confirmed.contact === account;
+        if (unsure && !theirs) stored = { nonce: crypto.randomUUID() };
+        else if (!unsure) {
           kit.attempts.clearAttempt();
           stored = kit.attempts.readAttempt();
         }
       }
     }
+    if (stored.unanswered) setUnanswered(true);
     // A fresh link beats a remembered confirmation (not a pending attempt).
     if (linked && stored.confirmed !== undefined && stored.pending === undefined) {
       kit.attempts.clearAttempt();
@@ -2535,7 +2540,10 @@ export function useBooking(options: UseBookingOptions) {
       resuming,
       /** A visit from before the login changed may be booked: say so. */
       unanswered,
-      dismissUnanswered: () => setUnanswered(false),
+      dismissUnanswered: () => {
+        kit.attempts.dismissUnanswered();
+        setUnanswered(false);
+      },
     },
   };
 }
