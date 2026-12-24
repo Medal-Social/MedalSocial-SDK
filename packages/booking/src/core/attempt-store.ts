@@ -153,7 +153,8 @@ export interface AttemptStore {
   dismissUnanswered(): void;
   /** The account's address changed: what it owns goes with it. */
   moveOwner(from: string | null, to: string | null): void;
-  clearAttempt(): void;
+  /** Drop it all; `unanswered` keeps the notice about an earlier visit, under a new nonce. */
+  clearAttempt(unanswered?: boolean): void;
 }
 
 /** The attempt store under `<namespace>:booking:attempt`. */
@@ -219,7 +220,13 @@ export function createAttemptStore(namespace: string): AttemptStore {
     pending: NonNullable<BookingAttempt['pending']>,
     owner: string | null = null
   ): void {
-    write({ nonce: attempt.nonce, ...(owner === null ? {} : { owner }), pending });
+    write({
+      nonce: attempt.nonce,
+      ...(owner === null ? {} : { owner }),
+      // An earlier visit may still be booked: only an answer or the visitor ends that.
+      ...(readStored()?.unanswered ? { unanswered: true } : {}),
+      pending,
+    });
   }
 
   /**
@@ -279,13 +286,14 @@ export function createAttemptStore(namespace: string): AttemptStore {
    * load would resend a submission that has already been answered — with a
    * «Bekreft time» nobody pressed.
    */
-  function clearAttempt(): void {
+  function clearAttempt(unanswered = false): void {
     if (typeof window === 'undefined') return;
     try {
       window.sessionStorage.removeItem(STORAGE_KEY);
     } catch {
       // Nothing to do, and nothing worth failing a booking over.
     }
+    if (unanswered) write({ nonce: crypto.randomUUID(), unanswered });
   }
 
   return {

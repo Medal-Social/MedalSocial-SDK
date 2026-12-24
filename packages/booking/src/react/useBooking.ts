@@ -2088,7 +2088,8 @@ export function useBooking(options: UseBookingOptions) {
     // Written before the request leaves: the body must be there if the answer is not.
     kit.attempts.rememberPending(current, { submission, submitted }, account);
     setPendingAttempt({ submission, submitted });
-    setUnanswered(false);
+    // Until a confirmation: a refusal can be the earlier visit holding the hour.
+    const warned = kit.attempts.readAttempt().unanswered === true;
     if (sendOptions?.replay !== true && sendOptions?.pending !== true) rebookLink.current = null;
     try {
       const response = await fetch(`${api}/create`, {
@@ -2125,9 +2126,10 @@ export function useBooking(options: UseBookingOptions) {
             kit.attempts.releasePending(
               current,
               submission.adClick ?? null,
-              submission.adSource ?? null
+              submission.adSource ?? null,
+              warned
             );
-          } else kit.attempts.clearAttempt();
+          } else kit.attempts.clearAttempt(warned);
           setPendingAttempt(null);
         }
         // A RESUMED replay (or the resend of one while a link waits) has no
@@ -2207,11 +2209,11 @@ export function useBooking(options: UseBookingOptions) {
           setFetchedNextAvailable((previous) =>
             previous !== null && lost.has(previous.key) ? null : previous
           );
-          kit.attempts.clearAttempt();
+          kit.attempts.clearAttempt(warned);
           dispatch({ type: 'slotTaken' });
           return;
         }
-        if (definite) kit.attempts.clearAttempt();
+        if (definite) kit.attempts.clearAttempt(warned);
         dispatch({ type: 'submitFailed', error: asSubmitFailure(payload?.error) });
         return;
       }
@@ -2233,6 +2235,7 @@ export function useBooking(options: UseBookingOptions) {
         ? kit.paths.calendarPath(tokens)
         : null;
       setConfirmed({ bookings: confirmedBookings, submitted, calendarPath });
+      setUnanswered(false);
       // Kept, not cleared, so a refresh cannot take the manage links with it.
       kit.attempts.rememberConfirmed(
         current,

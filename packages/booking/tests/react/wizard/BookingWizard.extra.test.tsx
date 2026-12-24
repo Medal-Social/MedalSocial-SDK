@@ -2486,6 +2486,23 @@ describe('a stored visit and who opens the wizard', () => {
     expect((await settle({})).current.restore.unanswered).toBe(false);
   });
 
+  it('keeps saying it when the next try is refused, and stops at a confirmation', async () => {
+    stubApi({ create: { status: 409, body: { error: 'slotTaken' } } });
+    attempts.rememberPending(attempts.readAttempt(), PENDING, null);
+    const result = await settle({ guardian: GUARDIAN });
+    const submit = () => act(async () => void (await result.current.submit(PENDING.submission)));
+    await submit();
+    expect(result.current.restore.unanswered).toBe(true);
+    expect(attempts.readAttempt().unanswered).toBe(true);
+    expect(attempts.readAttempt().pending).toBeUndefined();
+
+    stubApi();
+    await submit();
+    expect(result.current.confirmed).not.toBeNull();
+    expect(result.current.restore.unanswered).toBe(false);
+    expect(attempts.readAttempt().unanswered).toBeUndefined();
+  });
+
   it('opens on the link they followed, not the unanswered visit, and says both', async () => {
     stubApi();
     location.search = `?service=${KIDS.id}`;
