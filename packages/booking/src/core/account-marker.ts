@@ -1,7 +1,6 @@
 /**
  * The owner of a record made while logged in as somebody the page could not
- * read (a profile that failed, or one without an address): not a guest's, and
- * no longer known whose.
+ * read: not a guest's, and no longer known whose.
  */
 export const UNREAD_ACCOUNT = '?';
 

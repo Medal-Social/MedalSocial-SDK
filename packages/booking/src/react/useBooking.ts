@@ -607,9 +607,9 @@ export function useBooking(options: UseBookingOptions) {
   // falling back to who ARRIVED would hand account B the family and
   // details of account A, whose seats `signIn` has just let go.
   const guardian = signedIn === null ? arrivedAsNow : signedIn.guardian;
-  /** Whose the tab's stored records are; `null` for a guest. */
+  /** Whose the tab's stored records are (by phone, for a profile with no address); `null` for a guest. */
   const account =
-    accountMarker(guardian?.email) ??
+    accountMarker(guardian?.email || guardian?.phone) ??
     (signedIn !== null || arrivedAsNow !== null ? UNREAD_ACCOUNT : null);
 
   // The link, read ONCE, in the initialisers: a prefill that re-applied later
@@ -2107,11 +2107,14 @@ export function useBooking(options: UseBookingOptions) {
 
       if (!response.ok) {
         // `upstreamError` is «we still do not know»: the attempt survives it.
-        // So does a 429: Medal was not asked, so an earlier try may have booked.
+        // So does a 429 on a resend: an earlier try may have booked. On a first
+        // try nothing has, and the visitor may change it before the next.
+        const limited = response.status === 429;
+        const firstLimited =
+          limited && sendOptions?.replay !== true && sendOptions?.pending !== true;
         const definite =
-          response.status !== 429 &&
-          payload?.error !== undefined &&
-          payload.error !== 'upstreamError';
+          firstLimited ||
+          (!limited && payload?.error !== undefined && payload.error !== 'upstreamError');
         // `account.required` and the session gone: the login again, not an
         // error. Nothing else moves — the wizard keeps the hour, and «Bekreft»
         // turns back into the login over it.
@@ -2122,7 +2125,7 @@ export function useBooking(options: UseBookingOptions) {
           // lost, and the same parent's resend after the login — same nonce,
           // same visit — derives the same key and meets it rather than booking
           // twice. The body is not kept: whoever logs in next is asked again.
-          if (sessionGone) {
+          if (sessionGone || firstLimited) {
             kit.attempts.releasePending(
               current,
               submission.adClick ?? null,
@@ -2213,8 +2216,10 @@ export function useBooking(options: UseBookingOptions) {
           dispatch({ type: 'slotTaken' });
           return;
         }
-        if (definite) kit.attempts.clearAttempt(warned);
-        dispatch({ type: 'submitFailed', error: asSubmitFailure(payload?.error) });
+        dispatch({
+          type: 'submitFailed',
+          error: firstLimited ? 'conflict' : asSubmitFailure(payload?.error),
+        });
         return;
       }
 

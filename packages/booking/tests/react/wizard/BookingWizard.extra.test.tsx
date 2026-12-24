@@ -2436,6 +2436,32 @@ describe('a stored visit and who opens the wizard', () => {
     expect(attempts.readAttempt()).toEqual(stored);
   });
 
+  it('sends a first try the rate limit refused as the visitor has since changed it', async () => {
+    const { bodies } = stubApi({ create: { status: 429, body: { error: 'rateLimited' } } });
+    const result = await settle({});
+    const { nonce } = attempts.readAttempt();
+    const submit = (phone: string) =>
+      act(
+        async () =>
+          void (await result.current.submit({ ...PENDING.submission, contact: { phone } }))
+      );
+    await submit('40000000');
+    expect(result.current.state.error).toBe('conflict');
+    expect(attempts.readAttempt()).toEqual({ nonce, adClick: null, adSource: null });
+    await submit('40000001');
+    expect(bodies).toEqual([
+      expect.objectContaining({ contact: { phone: '40000000' } }),
+      expect.objectContaining({ contact: { phone: '40000001' } }),
+    ]);
+  });
+
+  it('knows a profile without an address by its phone', async () => {
+    stubApi();
+    const guardian = { ...GUARDIAN, email: '', phone: '+4740000000' };
+    attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, accountMarker(guardian.phone));
+    expect((await settle({ guardian })).current.confirmed).not.toBeNull();
+  });
+
   it('hides an account’s confirmation while nobody is known, and has it back on their next load', async () => {
     stubApi();
     attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, KARI);
