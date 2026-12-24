@@ -170,8 +170,8 @@ const BUDGETS = [
     // one hidden skeleton per shape) and the party limit; the details skeleton
     // draws the account gate, recap and login row; the alert gets a close button. Measured 24.26 KB.
     // Raised 24.4 → 24.8 KB for the promote review: the details skeleton reserves each guest seat's name and birth-year fields (`restoreGuestsInStorage`, `data-restore-guests`, one hidden fieldset per seat in the server's copy): measured 24.61 KB.
-    // Raised 24.8 → 25.1 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`) and the notice for an unanswered visit: measured 24.89 KB.
-    gzipBytes: 25.1 * 1024,
+    // Raised 24.8 → 25.3 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`) and the notice for an unanswered visit: measured 25.03 KB.
+    gzipBytes: 25.3 * 1024,
   },
   {
     // The same page with the `/core` code it uses. Not in the plan's table:
@@ -286,8 +286,8 @@ const BUDGETS = [
     // one hidden skeleton per shape) and the party limit; the details skeleton
     // draws the account gate, recap and login row; the alert gets a close button. Measured 24.38 KB.
     // Raised 24.5 → 24.9 KB for the promote review: the details skeleton reserves each guest seat's name and birth-year fields (`restoreGuestsInStorage`, `data-restore-guests`, one hidden fieldset per seat in the server's copy): measured 24.75 KB.
-    // Raised 24.9 → 25.2 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`) and the notice for an unanswered visit: measured 25.04 KB.
-    gzipBytes: 25.2 * 1024,
+    // Raised 24.9 → 25.4 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`) and the notice for an unanswered visit: measured 25.16 KB.
+    gzipBytes: 25.4 * 1024,
   },
   {
     // Raised 24.5 → 24.8 KB for the #181 review round: the hook's code above
@@ -408,8 +408,8 @@ const BUDGETS = [
     // one hidden skeleton per shape) and the party limit; the details skeleton
     // draws the account gate, recap and login row; the alert gets a close button. Measured 32.52 KB.
     // Raised 32.7 → 33.1 KB for the promote review: the details skeleton reserves each guest seat's name and birth-year fields (`restoreGuestsInStorage`, `data-restore-guests`, one hidden fieldset per seat in the server's copy): measured 32.95 KB.
-    // Raised 33.1 → 33.5 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`) and the notice for an unanswered visit: measured 33.33 KB.
-    gzipBytes: 33.5 * 1024,
+    // Raised 33.1 → 33.8 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`) and the notice for an unanswered visit: measured 33.52 KB.
+    gzipBytes: 33.8 * 1024,
   },
 ];
 

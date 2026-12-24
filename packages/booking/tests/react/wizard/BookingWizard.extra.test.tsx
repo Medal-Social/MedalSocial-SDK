@@ -2597,4 +2597,22 @@ describe('a stored visit and who opens the wizard', () => {
     const result = await settle({ guardian: GUARDIAN });
     expect(result.current.state.items).toHaveLength(lines);
   });
+
+  it('keeps a draft its account’s when the session runs out over it', async () => {
+    stubApi({ create: { status: 401, body: { error: 'accountRequired' } } });
+    location.search = '?resume=1';
+    drafts.stashDraft({
+      owner: KARI as string,
+      items: [{ serviceId: KIDS.id, bookedForName: 'Per', bookedForBirthYear: 2017, adult: false }],
+      resourceId: null,
+      partyMode: 'sequential',
+      startTs: null,
+      resolvedResourceId: null,
+      partyResourceIds: null,
+    });
+    const result = await settle({ guardian: GUARDIAN });
+    await act(async () => void (await result.current.submit(PENDING.submission)));
+    expect(result.current.login.sessionLost).toBe(true);
+    expect(drafts.takeDraft()?.owner).toBe(KARI);
+  });
 });

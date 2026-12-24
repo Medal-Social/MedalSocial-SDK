@@ -611,6 +611,8 @@ export function useBooking(options: UseBookingOptions) {
   const account =
     accountMarker(guardian?.email || guardian?.phone) ??
     (signedIn !== null || arrivedAsNow !== null ? UNREAD_ACCOUNT : null);
+  /** Whose visit is on the screen since their session ran out: its draft stays theirs. */
+  const lapsed = useRef<string | null>(null);
 
   // The link, read ONCE, in the initialisers: a prefill that re-applied later
   // would answer questions the visitor has since changed their mind about.
@@ -1323,8 +1325,9 @@ export function useBooking(options: UseBookingOptions) {
       kit.drafts.clearDraft();
       return;
     }
+    const owner = account ?? lapsed.current;
     kit.drafts.stashDraft({
-      ...(account === null ? {} : { owner: account }),
+      ...(owner === null ? {} : { owner }),
       // Nobody logged in — the session ran out under the gate — and a line
       // still naming a saved child: kept by its id ALONE. The login the draft
       // waits for decides: that parent's child is reseated by id, anybody
@@ -2141,6 +2144,7 @@ export function useBooking(options: UseBookingOptions) {
           sendOptions?.replay === true ||
           (sendOptions?.pending === true && rebookLink.current !== null);
         if (sessionGone) {
+          lapsed.current = account;
           setSignedIn(null);
           setArrivalExpired(true);
           setSessionLost(true);
