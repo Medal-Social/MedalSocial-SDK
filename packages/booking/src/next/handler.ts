@@ -221,7 +221,7 @@ export function createBookingHandlerFor(rt: BookingRuntime): BookingHandler {
       response.headers.set('Allow', Object.keys(found.routes).join(', '));
       return response;
     }
-    if (rt.options.rateLimit && (await rt.options.rateLimit(found.scope, request))) return null;
+    if (rt.rateLimit && (await rt.rateLimit(found.scope, request))) return null;
     return route(rt, request, found.segment);
   }
 

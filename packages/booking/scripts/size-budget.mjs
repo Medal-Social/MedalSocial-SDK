@@ -91,7 +91,8 @@ const BUDGETS = [
     // one hidden skeleton per shape) and the party limit; the details skeleton
     // draws the account gate, recap and login row; the alert gets a close button. Measured 17.80 KB.
     // Raised 18.0 → 18.3 KB for the promote review: the details skeleton reserves each guest seat's name and birth-year fields (`restoreGuestsInStorage`, `data-restore-guests`, one hidden fieldset per seat in the server's copy): measured 18.07 KB.
-    gzipBytes: 18.3 * 1024,
+    // Raised 18.3 → 18.5 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`): measured 18.33 KB.
+    gzipBytes: 18.5 * 1024,
   },
   {
     // What a booking page's browser bundle pulls in: the wizard and its rules.
@@ -222,7 +223,8 @@ const BUDGETS = [
     // one hidden skeleton per shape) and the party limit; the details skeleton
     // draws the account gate, recap and login row; the alert gets a close button. Measured 34.43 KB.
     // Raised 34.6 → 35.3 KB for the promote review: the details skeleton reserves each guest seat's name and birth-year fields (`restoreGuestsInStorage`, `data-restore-guests`, one hidden fieldset per seat in the server's copy): measured 35.04 KB.
-    gzipBytes: 35.3 * 1024,
+    // Raised 35.3 → 35.6 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`): measured 35.46 KB.
+    gzipBytes: 35.6 * 1024,
   },
   {
     // The booking page's own entries, whole: a bundler that keeps a
@@ -334,7 +336,8 @@ const BUDGETS = [
     // one hidden skeleton per shape) and the party limit; the details skeleton
     // draws the account gate, recap and login row; the alert gets a close button. Measured 34.52 KB.
     // Raised 34.7 → 35.4 KB for the promote review: the details skeleton reserves each guest seat's name and birth-year fields (`restoreGuestsInStorage`, `data-restore-guests`, one hidden fieldset per seat in the server's copy): measured 35.15 KB.
-    gzipBytes: 35.4 * 1024,
+    // Raised 35.4 → 35.7 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`): measured 35.55 KB.
+    gzipBytes: 35.7 * 1024,
   },
   {
     // Everything `/react` exports, manage page and portal included. Raised
@@ -403,7 +406,8 @@ const BUDGETS = [
     // one hidden skeleton per shape) and the party limit; the details skeleton
     // draws the account gate, recap and login row; the alert gets a close button. Measured 32.52 KB.
     // Raised 32.7 → 33.1 KB for the promote review: the details skeleton reserves each guest seat's name and birth-year fields (`restoreGuestsInStorage`, `data-restore-guests`, one hidden fieldset per seat in the server's copy): measured 32.95 KB.
-    gzipBytes: 33.1 * 1024,
+    // Raised 33.1 → 33.3 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`): measured 33.16 KB.
+    gzipBytes: 33.3 * 1024,
   },
 ];
 

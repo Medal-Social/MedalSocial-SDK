@@ -62,7 +62,7 @@ describe('GET /min-side/vipps', () => {
   it('exchanges a grant, writes the cookie and sends the parent to /min-side', async () => {
     const response = await get(`?grant=${GRANT}`);
 
-    expect(exchangeVippsGrant).toHaveBeenCalledWith(GRANT);
+    expect(exchangeVippsGrant).toHaveBeenCalledWith(GRANT, 'binding');
     expect(writePortalSession).toHaveBeenCalledTimes(1);
     expect(writePortalSession).toHaveBeenCalledWith(TOKEN, 1234);
     await expectRedirect(response, '/min-side');

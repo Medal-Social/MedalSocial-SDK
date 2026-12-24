@@ -70,6 +70,11 @@ export interface WizardDraftItem {
 }
 
 export interface WizardDraft {
+  /**
+   * The account it was built under (`accountMarker`). Absent for a guest's,
+   * which the login it waits for may claim; anybody else's is not restored.
+   */
+  owner?: string;
   items: WizardDraftItem[];
   /** The visitor's preference — `null` is «Første ledige». */
   resourceId: string | null;
@@ -143,6 +148,7 @@ function asDraft(value: unknown, now: number): WizardDraft | null {
       ? draft.partyResourceIds
       : null;
   return {
+    ...(typeof draft.owner === 'string' ? { owner: draft.owner } : {}),
     items,
     resourceId: typeof draft.resourceId === 'string' ? draft.resourceId : null,
     partyMode: draft.partyMode === 'parallel' ? 'parallel' : 'sequential',

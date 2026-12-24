@@ -80,4 +80,10 @@ describe('isEmailAddress', () => {
     expect(isEmailAddress('kari@example')).toBe(false);
     expect(isEmailAddress('kari example@x.no')).toBe(false);
   });
+
+  it('refuses more than the 320 characters the engine stores, before matching the shape', () => {
+    const domain = '@example.no';
+    expect(isEmailAddress(`${'k'.repeat(320 - domain.length)}${domain}`)).toBe(true);
+    expect(isEmailAddress(`${'k'.repeat(321 - domain.length)}${domain}`)).toBe(false);
+  });
 });

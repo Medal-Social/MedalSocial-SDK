@@ -26,6 +26,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { accountMarker } from '../core/account-marker';
 import { adClickOf, type BookingAdClick } from '../core/ad-click';
 import { adSourceOf, type BookingAdSource } from '../core/ad-source';
 import type { AgeRange } from '../core/age';
@@ -604,6 +605,8 @@ export function useBooking(options: UseBookingOptions) {
   // falling back to who ARRIVED would hand account B the family and
   // details of account A, whose seats `signIn` has just let go.
   const guardian = signedIn === null ? arrivedAsNow : signedIn.guardian;
+  /** Whose the tab's stored records are; `null` for a guest. */
+  const account = accountMarker(guardian?.email);
 
   // The link, read ONCE, in the initialisers: a prefill that re-applied later
   // would answer questions the visitor has since changed their mind about.
@@ -934,7 +937,7 @@ export function useBooking(options: UseBookingOptions) {
 
   // The child's name a «book again» tap stashed for this tab, taken once.
   const applyRebookWho = () => {
-    const who = kit.rebook.takeRebookWho();
+    const who = kit.rebook.takeRebookWho(account);
     if (who === null) return;
     rebookLink.current = { ...(rebookLink.current ?? {}), who };
     // A known parent: seat THEIR child by id, for a name exactly one child has.
@@ -1231,6 +1234,25 @@ export function useBooking(options: UseBookingOptions) {
   /** What the mount effect restores, in order; the replay when it started one. */
   function restoreFromStorage(): Promise<void> | null {
     let stored = kit.attempts.readAttempt();
+    // Another account's visit — or an account's, now that nobody is logged in
+    // — is neither shown nor re-sent. An unanswered one keeps its nonce only,
+    // as on `accountRequired`: the same parent's resend must meet it.
+    if ((stored.owner ?? null) !== account) {
+      const unanswered = stored.pending;
+      if (unanswered !== undefined) {
+        const { adClick, adSource } = unanswered.submission;
+        kit.attempts.releasePending(stored, adClick ?? null, adSource ?? null);
+        // The session ran out between two loads: the login again, over the
+        // same hour, with no name on the screen until somebody has logged in.
+        if (account === null && config.account.required && options.loginOffered !== false) {
+          setAttempt(kit.attempts.readAttempt());
+          setSessionLost(true);
+          rebuildSubmitted(unanswered.submitted, true);
+          return null;
+        }
+      } else if (stored.confirmed !== undefined) kit.attempts.clearAttempt();
+      stored = kit.attempts.readAttempt();
+    }
     // A fresh link beats a remembered confirmation (not a pending attempt).
     if (linked && stored.confirmed !== undefined && stored.pending === undefined) {
       kit.attempts.clearAttempt();
@@ -1254,7 +1276,9 @@ export function useBooking(options: UseBookingOptions) {
       // Nothing owed an answer: the one moment a Vipps round trip gets its draft back.
       if (resuming) {
         const draft = kit.drafts.takeDraft();
-        if (draft !== null) restoreDraft(draft);
+        // A guest's draft is claimed by the login it waited for.
+        const theirs = draft?.owner === undefined || draft.owner === account;
+        if (draft !== null && theirs) restoreDraft(draft);
       }
       return null;
     }
@@ -1276,6 +1300,7 @@ export function useBooking(options: UseBookingOptions) {
       return;
     }
     kit.drafts.stashDraft({
+      ...(account === null ? {} : { owner: account }),
       // Nobody logged in — the session ran out under the gate — and a line
       // still naming a saved child: kept by its id ALONE. The login the draft
       // waits for decides: that parent's child is reseated by id, anybody
@@ -1300,6 +1325,7 @@ export function useBooking(options: UseBookingOptions) {
     kit,
     confirmed,
     guardian,
+    account,
     state.items,
     state.people,
     state.resourceId,
@@ -2036,7 +2062,7 @@ export function useBooking(options: UseBookingOptions) {
     const current = attempt ?? kit.attempts.readAttempt();
     if (attempt === null) setAttempt(current);
     // Written before the request leaves: the body must be there if the answer is not.
-    kit.attempts.rememberPending(current, { submission, submitted });
+    kit.attempts.rememberPending(current, { submission, submitted }, account);
     setPendingAttempt({ submission, submitted });
     if (sendOptions?.replay !== true && sendOptions?.pending !== true) rebookLink.current = null;
     try {
@@ -2181,11 +2207,11 @@ export function useBooking(options: UseBookingOptions) {
         : null;
       setConfirmed({ bookings: confirmedBookings, submitted, calendarPath });
       // Kept, not cleared, so a refresh cannot take the manage links with it.
-      kit.attempts.rememberConfirmed(current, {
-        bookings: confirmedBookings,
-        submitted,
-        calendarPath,
-      });
+      kit.attempts.rememberConfirmed(
+        current,
+        { bookings: confirmedBookings, submitted, calendarPath },
+        account
+      );
       setPendingAttempt(null);
     } catch {
       dispatch({ type: 'submitFailed', error: 'upstreamError' });
@@ -2198,12 +2224,15 @@ export function useBooking(options: UseBookingOptions) {
    * The visit a refused replay sent, back in the machine as a draft would be
    * — the hour on «Bekreft» — in place of the link that was waiting on it.
    */
-  function rebuildSubmitted(submitted: SubmittedVisit) {
+  function rebuildSubmitted(submitted: SubmittedVisit, nameless = false) {
     rebookLink.current = null;
     const { items, resourceIds } = submitted;
     // Nobody is logged in now: a saved child goes back by id alone (`draftItem`).
     restoreDraft({
-      items: items.map((item) => draftItem(item, true)),
+      items: items.map((item) => ({
+        ...draftItem(item, true),
+        ...(nameless ? { bookedForName: null, bookedForBirthYear: null } : {}),
+      })),
       resourceId: null,
       partyMode: submitted.partyMode,
       startTs: submitted.startTs,

@@ -179,6 +179,7 @@ export function PortalDashboard(props: PortalDashboardProps) {
               <Heading id="portal-children-summary">{familyHeading}</Heading>
               <PortalChildCards
                 booking={booking}
+                account={profile.email}
                 kids={kids}
                 variant="compact"
                 bookingHref={bookingHref}
@@ -186,6 +187,7 @@ export function PortalDashboard(props: PortalDashboardProps) {
             </section>
             <PortalRebookCards
               booking={booking}
+              account={profile.email}
               suggestions={rebookSuggestions(bookings.past)}
               bookingHref={bookingHref}
             />
@@ -199,6 +201,7 @@ export function PortalDashboard(props: PortalDashboardProps) {
               {/* No empty sentence: the editor right below says so, and is where one is added. */}
               <PortalChildCards
                 booking={booking}
+                account={profile.email}
                 kids={kids}
                 bookingHref={bookingHref}
                 empty={null}

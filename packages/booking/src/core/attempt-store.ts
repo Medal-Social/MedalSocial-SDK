@@ -37,7 +37,9 @@ import type { BookingSubmission } from './types';
  * their e-mail, and in the calendar file they are about to download — so this
  * is not a new exposure so much as a shorter-lived copy of an existing one:
  * same origin, same tab, gone when the tab closes. The alternative is losing
- * the appointment's only handle to a refresh.
+ * the appointment's only handle to a refresh. The record carries its `owner`,
+ * so the wizard shows it to nobody but the account that made it, and logging
+ * out of the portal clears it.
  */
 
 /** `<namespace>:booking:attempt`. */
@@ -97,6 +99,10 @@ export interface ConfirmedBooking {
 export interface BookingAttempt {
   nonce: string;
   /**
+   * The account that sent it (`accountMarker`). Absent or `null`: a guest.
+   */
+  owner?: string | null;
+  /**
    * The ad click a released submission carried (`releasePending`), `null` for
    * none. Kept with the nonce: the resend after the login goes under the same
    * key, and Medal refuses a key with another body.
@@ -123,10 +129,15 @@ interface StoredAttempt extends BookingAttempt {
 export interface AttemptStore {
   readonly ATTEMPT_STORAGE_KEY: string;
   readAttempt(): BookingAttempt;
-  rememberPending(attempt: BookingAttempt, pending: NonNullable<BookingAttempt['pending']>): void;
+  rememberPending(
+    attempt: BookingAttempt,
+    pending: NonNullable<BookingAttempt['pending']>,
+    owner?: string | null
+  ): void;
   rememberConfirmed(
     attempt: BookingAttempt,
-    confirmed: NonNullable<BookingAttempt['confirmed']>
+    confirmed: NonNullable<BookingAttempt['confirmed']>,
+    owner?: string | null
   ): void;
   releasePending(
     attempt: BookingAttempt,
@@ -196,9 +207,10 @@ export function createAttemptStore(namespace: string): AttemptStore {
    * response is a body that is not there when the response never comes. */
   function rememberPending(
     attempt: BookingAttempt,
-    pending: NonNullable<BookingAttempt['pending']>
+    pending: NonNullable<BookingAttempt['pending']>,
+    owner: string | null = null
   ): void {
-    write({ nonce: attempt.nonce, pending });
+    write({ nonce: attempt.nonce, ...(owner === null ? {} : { owner }), pending });
   }
 
   /**
@@ -211,9 +223,10 @@ export function createAttemptStore(namespace: string): AttemptStore {
    */
   function rememberConfirmed(
     attempt: BookingAttempt,
-    confirmed: NonNullable<BookingAttempt['confirmed']>
+    confirmed: NonNullable<BookingAttempt['confirmed']>,
+    owner: string | null = null
   ): void {
-    write({ nonce: attempt.nonce, confirmed });
+    write({ nonce: attempt.nonce, ...(owner === null ? {} : { owner }), confirmed });
   }
 
   /**

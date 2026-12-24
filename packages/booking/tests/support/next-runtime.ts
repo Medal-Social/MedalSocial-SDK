@@ -27,6 +27,8 @@ export function testOptions(overrides: Partial<BookingServerOptions> = {}): Book
       environment: 'unknown',
     },
     logger: testLogger(),
+    // No default limiter: the tests that want one pass it.
+    rateLimit: false,
     ...overrides,
   };
 }

@@ -48,6 +48,7 @@ import {
   PortalValidationError,
   PortalVippsUnavailableError,
 } from './portal/medal-portal';
+import { isRateLimited } from './rate-limit';
 import { originFromHeaders } from './request';
 import { vippsLinkReturnRoute, vippsReturnRoute } from './routes/vipps-return';
 import type { BookingRuntime } from './runtime';
@@ -249,6 +250,7 @@ export function createPortalActions(rt: BookingRuntime) {
     async startLogin(input: unknown): Promise<{ status: 'sent' } | InvalidInput> {
       const parsed = schemas.startLogin.safeParse(input);
       if (!parsed.success) return invalid(parsed.error);
+      if (await isRateLimited(rt, 'portal/login/start')) return { status: 'sent' as const };
       try {
         // The seam's own default when the site names no locale, as before the move.
         await (configuredLocale === undefined
@@ -268,6 +270,7 @@ export function createPortalActions(rt: BookingRuntime) {
     async verifyLogin(input: unknown): Promise<VerifyLoginResult> {
       const parsed = schemas.verifyLogin.safeParse(input);
       if (!parsed.success) return { ok: false, reason: 'invalid' };
+      if (await isRateLimited(rt, 'portal/login/verify')) return { ok: false, reason: 'throttled' };
       let issued: Awaited<ReturnType<typeof portal.verifyLogin>>;
       try {
         issued = await portal.verifyLogin(parsed.data.email, parsed.data.code);
@@ -295,6 +298,7 @@ export function createPortalActions(rt: BookingRuntime) {
      * destination cannot capture an ordinary login.
      */
     async startVipps(_previous: VippsStartState, formData?: FormData): Promise<VippsStartState> {
+      if (await isRateLimited(rt, 'portal/vipps/start')) return { ok: false, reason: 'throttled' };
       const next = formData?.get('next');
       await nextPath.writePortalNextPath(typeof next === 'string' ? next : null);
       const returnUrl = new URL(rt.paths.vippsReturn, await requestOrigin()).toString();

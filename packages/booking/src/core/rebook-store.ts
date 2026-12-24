@@ -9,7 +9,8 @@
  * `sessionStorage` is none of those: one tab, gone with it, read once.
  *
  * Read-once (`take`) so a name stashed for one rebook cannot resurface on a
- * later, unrelated visit to `/bestill` in the same tab.
+ * later, unrelated visit to `/bestill` in the same tab. It is stored with the
+ * account it belongs to, and handed to nobody else.
  *
  * Every path falls back to «nothing stashed» rather than throwing — no
  * storage during the server render, Safari private mode, storage turned off —
@@ -21,8 +22,10 @@ export function rebookStorageKey(namespace: string): string {
 }
 
 export interface RebookStore {
-  stashRebookWho(name: string | null): void;
-  takeRebookWho(): string | null;
+  /** `owner` is the portal's account (`accountMarker`). */
+  stashRebookWho(name: string | null, owner?: string | null): void;
+  /** `viewer` is who opened the wizard; a name stashed by another account is dropped. */
+  takeRebookWho(viewer?: string | null): string | null;
 }
 
 /** The «book again» name under `<namespace>:booking:rebook-who`. */
@@ -35,25 +38,27 @@ export function createRebookStore(namespace: string): RebookStore {
    * cannot be picked up by a later tap for a booking that named nobody, and
    * prefill the wrong child.
    */
-  function stashRebookWho(name: string | null): void {
+  function stashRebookWho(name: string | null, owner: string | null = null): void {
     if (typeof window === 'undefined') return;
     try {
       if (name === null) {
         window.sessionStorage.removeItem(STORAGE_KEY);
         return;
       }
-      window.sessionStorage.setItem(STORAGE_KEY, name);
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ name, owner }));
     } catch {
       // The wizard simply asks for the name.
     }
   }
 
-  function takeRebookWho(): string | null {
+  function takeRebookWho(viewer: string | null = null): string | null {
     if (typeof window === 'undefined') return null;
     try {
-      const name = window.sessionStorage.getItem(STORAGE_KEY);
+      const raw = window.sessionStorage.getItem(STORAGE_KEY);
       window.sessionStorage.removeItem(STORAGE_KEY);
-      return name !== null && name.trim().length > 0 ? name : null;
+      const stored = JSON.parse(raw ?? 'null') as { name?: unknown; owner?: unknown } | null;
+      if (typeof stored?.name !== 'string' || stored.name.trim().length === 0) return null;
+      return stored.owner === null || stored.owner === viewer ? stored.name : null;
     } catch {
       return null;
     }

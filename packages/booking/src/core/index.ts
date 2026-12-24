@@ -8,6 +8,7 @@
  * `createIcs`, `createPaths`, `createNextFree`, and the portal helpers.
  */
 
+export * from './account-marker';
 export * from './ad-click';
 export * from './ad-source';
 export * from './age';

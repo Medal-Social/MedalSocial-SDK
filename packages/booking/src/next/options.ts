@@ -93,9 +93,16 @@ export type BookingTiming = (
 /**
  * The app's rate limiter, asked once per handler request before anything is
  * read. `true` answers `429 { error: 'rateLimited' }`. `scope` is the route
- * (`booking/create`, `portal/login/verify`, …).
+ * (`booking/create`, `portal/login/verify`, …). The login actions, the Vipps
+ * return and the manage page ask it too (`portal/login/start`,
+ * `portal/login/verify`, `portal/vipps/start`, `portal/vipps/return`,
+ * `booking/manage`); from an action or a page, `request` carries the visitor's
+ * headers and the site's origin only.
  */
 export type BookingRateLimit = (scope: string, request: Request) => boolean | Promise<boolean>;
+
+/** The visitor's IP address, from something the site's own edge sets. */
+export type BookingClientIp = (request: Request) => string | null | undefined;
 
 export interface BookingServerOptions {
   /** The resolved, client-safe config (`resolveBookingConfig`). */
@@ -124,7 +131,20 @@ export interface BookingServerOptions {
   cookies?: CookieSource;
   timing?: BookingTiming;
   logger?: BookingLogger;
-  rateLimit?: BookingRateLimit;
+  /**
+   * The site's own limiter, in place of the default one: a limit per visitor
+   * and minute on login, create, manage and calendar links
+   * (`DEFAULT_RATE_LIMITS`), counted in memory. `false` turns it off.
+   */
+  rateLimit?: BookingRateLimit | false;
+  /**
+   * Where the default limiter reads the visitor's address. On Cloudflare
+   * Workers it is `cf-connecting-ip` without asking. Anywhere else name a
+   * header your proxy SETS and overwrites (behind Cloudflare:
+   * `(r) => r.headers.get('cf-connecting-ip')`): one a visitor can write is no
+   * limit. Without it there is no default limit, and a warning at start.
+   */
+  clientIp?: BookingClientIp;
   /**
    * The origin to fall back on when a request names none (a server action
    * with no host header): the site's canonical URL.
