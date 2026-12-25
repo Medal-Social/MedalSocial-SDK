@@ -49,6 +49,7 @@ const session = {
   renewPortalSession: vi.fn<(token: string) => Promise<void>>(),
 };
 const vippsLink = {
+  readBrowserBinding: vi.fn(async () => null),
   writeBrowserBinding: vi.fn(async () => {}),
   clearBrowserBinding: vi.fn(async () => {}),
 };
@@ -333,3 +334,29 @@ describe('createPortalFor', () => {
 function rt(): BookingRuntime {
   return build();
 }
+
+describe('the login actions over the rate limit', () => {
+  it('ask Medal nothing and say so, rather than promise a code that never comes', async () => {
+    const portal = { startLogin: vi.fn(), verifyLogin: vi.fn(), startVippsLogin: vi.fn() };
+    const rateLimit = vi.fn((_scope: string) => true);
+    request.headers.mockResolvedValue(new Headers({ host: 'salong.example' }));
+    const actions = createPortalActions(testRuntime({ portal: portal as never }, { rateLimit }));
+
+    expect(await actions.startLogin({ email: 'kari@example.no' })).toEqual({
+      ok: false,
+      reason: 'throttled',
+    });
+    expect(await actions.verifyLogin({ email: 'kari@example.no', code: '123456' })).toEqual({
+      ok: false,
+      reason: 'throttled',
+    });
+    expect(await actions.startVipps(null)).toEqual({ ok: false, reason: 'throttled' });
+
+    expect(rateLimit.mock.calls.map(([scope]) => scope)).toEqual([
+      'portal/login/start',
+      'portal/login/verify',
+      'portal/vipps/start',
+    ]);
+    for (const call of Object.values(portal)) expect(call).not.toHaveBeenCalled();
+  });
+});

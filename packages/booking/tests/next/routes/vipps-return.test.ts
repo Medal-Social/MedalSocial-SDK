@@ -62,7 +62,7 @@ describe('GET /min-side/vipps', () => {
   it('exchanges a grant, writes the cookie and sends the parent to /min-side', async () => {
     const response = await get(`?grant=${GRANT}`);
 
-    expect(exchangeVippsGrant).toHaveBeenCalledWith(GRANT);
+    expect(exchangeVippsGrant).toHaveBeenCalledWith(GRANT, 'binding');
     expect(writePortalSession).toHaveBeenCalledTimes(1);
     expect(writePortalSession).toHaveBeenCalledWith(TOKEN, 1234);
     await expectRedirect(response, '/min-side');
@@ -235,16 +235,12 @@ describe('GET /min-side/vipps?vipps=confirm_email', () => {
     await expectRedirect(response, '/min-side/logg-inn?vipps=failed');
   });
 
-  it('spends the binding on a grant only after reading it', async () => {
+  it('spends the binding with the login it made, and only then', async () => {
+    vi.mocked(exchangeVippsGrant).mockResolvedValueOnce(null);
     await get(`?grant=${GRANT}`);
-    const read = vi.mocked(readBrowserBinding).mock.invocationCallOrder[0];
-    const cleared = vi.mocked(clearBrowserBinding).mock.invocationCallOrder[0];
-    const exchanged = vi.mocked(exchangeVippsGrant).mock.invocationCallOrder[0];
-    expect(read).toBeLessThan(cleared);
-    expect(read).toBeLessThan(exchanged);
-  });
+    // Refused: another tab may have a login under way with it.
+    expect(clearBrowserBinding).not.toHaveBeenCalled();
 
-  it('spends the binding on a grant, which needs no pending link', async () => {
     await get(`?grant=${GRANT}`);
     expect(clearBrowserBinding).toHaveBeenCalledTimes(1);
   });

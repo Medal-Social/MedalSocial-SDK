@@ -169,7 +169,7 @@ describe('the raw routes, odd answers', () => {
     stubMedal(() => ({ status: 200, body: { data: { session_token: 42, expires_at: 1 } } }));
     const { exchangeVippsGrant } = createPortalSeam(wireSeam(), { config: PARITY_CONFIG });
 
-    await expect(exchangeVippsGrant('grant-opaque-value')).rejects.toMatchObject({
+    await expect(exchangeVippsGrant('grant-opaque-value', 'binding-value')).rejects.toMatchObject({
       code: 'NON_JSON_BODY',
     });
   });
@@ -178,7 +178,7 @@ describe('the raw routes, odd answers', () => {
     vi.stubEnv('MEDAL_API_KEY', '');
     const { exchangeVippsGrant } = createPortalSeam(wireSeam(), { config: PARITY_CONFIG });
 
-    await expect(exchangeVippsGrant('grant-opaque-value')).rejects.toMatchObject({
+    await expect(exchangeVippsGrant('grant-opaque-value', 'binding-value')).rejects.toMatchObject({
       name: 'MedalConfigError',
     });
   });

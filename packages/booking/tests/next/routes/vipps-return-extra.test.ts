@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { resolveBookingConfig } from '../../../src/core/config';
+import type { BookingRateLimit } from '../../../src/next/options';
 import {
   portalEnabled,
   vippsLinkReturnRoute,
@@ -98,7 +99,7 @@ describe('vippsReturnRoute — a grant against the real binding cookie', () => {
   // Built, not written out (secret scanners); synthetic.
   const BINDING = ['abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLM', '0-_9'].join('');
 
-  function runtime(initial: Record<string, string>) {
+  function runtime(initial: Record<string, string>, rateLimit: BookingRateLimit | false = false) {
     const exchangeVippsGrant = vi.fn(async () => ({ sessionToken: 'token', expiresAt: 1 }));
     const writePortalSession = vi.fn();
     const takePortalNextPath = vi.fn(async () => null);
@@ -109,7 +110,7 @@ describe('vippsReturnRoute — a grant against the real binding cookie', () => {
         session: { writePortalSession } as never,
         nextPath: { takePortalNextPath } as never,
       },
-      { cookies: cookies.source }
+      { cookies: cookies.source, rateLimit }
     );
     return { rt, exchangeVippsGrant, writePortalSession, cookies };
   }
@@ -123,10 +124,22 @@ describe('vippsReturnRoute — a grant against the real binding cookie', () => {
 
     const response = await vippsReturnRoute(rt, grantRequest());
 
-    expect(exchangeVippsGrant).toHaveBeenCalledWith('grant-value');
+    // Medal refuses a grant from any login but this browser's own.
+    expect(exchangeVippsGrant).toHaveBeenCalledWith('grant-value', BINDING);
     expect(writePortalSession).toHaveBeenCalledOnce();
     expect(cookies.values.has(BINDING_COOKIE)).toBe(false);
     expect(response.headers.get('location')).toBe(`${ORIGIN}/min-side`);
+  });
+
+  it('sends a visitor over the limit to the login, asking Medal nothing', async () => {
+    const rateLimit = vi.fn(() => true);
+    const { rt, exchangeVippsGrant } = runtime({ [BINDING_COOKIE]: BINDING }, rateLimit);
+
+    const response = await vippsReturnRoute(rt, grantRequest());
+
+    expect(rateLimit).toHaveBeenCalledWith('portal/vipps/return', expect.any(Request));
+    expect(exchangeVippsGrant).not.toHaveBeenCalled();
+    expect(response.headers.get('location')).toBe(`${ORIGIN}/min-side/logg-inn?vipps=failed`);
   });
 
   it.each([

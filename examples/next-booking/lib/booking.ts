@@ -32,4 +32,7 @@ export const booking = createBookingServer({
     environment: process.env.APP_ENV ?? "local",
   },
   logger: console,
+  // The per-visitor rate limit needs the visitor's address: name the header your
+  // own proxy sets and overwrites. A local demo has no proxy, so it is off here.
+  rateLimit: false,
 });

@@ -16,6 +16,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }));
 
+import { accountMarker, UNREAD_ACCOUNT } from '../../../src/core/account-marker';
 import { createAttemptStore } from '../../../src/core/attempt-store';
 import { resolveBookingConfig } from '../../../src/core/config';
 import { createDraftStore } from '../../../src/core/draft-store';
@@ -1903,15 +1904,19 @@ describe('useBooking — the corners', () => {
   it('puts a known parent’s «book again» link back after a refused replay', async () => {
     stubApi({ create: { status: 409, body: { error: 'conflict' } } });
     location.search = `?service=${KIDS.id}&stylist=${OLA.id}`;
-    attempts.rememberPending(attempts.readAttempt(), {
-      submission: {
-        items: [],
-        contact: { phone: '' },
-        consentTerms: true,
-        consentMarketing: false,
+    attempts.rememberPending(
+      attempts.readAttempt(),
+      {
+        submission: {
+          items: [],
+          contact: { phone: '' },
+          consentTerms: true,
+          consentMarketing: false,
+        },
+        submitted: SUBMITTED(['Theo']),
       },
-      submitted: SUBMITTED(['Theo']),
-    });
+      accountMarker(GUARDIAN.email)
+    );
     const { result } = renderHook(() => useBooking(options({ guardian: GUARDIAN })));
     await waitFor(() => expect(result.current.restore.restoring).toBe(false));
     expect(result.current.state.pendingService?.id).toBe(KIDS.id);
@@ -1921,15 +1926,19 @@ describe('useBooking — the corners', () => {
   it('puts back a stylist-less link after a refused replay', async () => {
     stubApi({ create: { status: 409, body: { error: 'conflict' } } });
     location.search = `?service=${KIDS.id}`;
-    attempts.rememberPending(attempts.readAttempt(), {
-      submission: {
-        items: [],
-        contact: { phone: '' },
-        consentTerms: true,
-        consentMarketing: false,
+    attempts.rememberPending(
+      attempts.readAttempt(),
+      {
+        submission: {
+          items: [],
+          contact: { phone: '' },
+          consentTerms: true,
+          consentMarketing: false,
+        },
+        submitted: SUBMITTED(['Theo']),
       },
-      submitted: SUBMITTED(['Theo']),
-    });
+      accountMarker(GUARDIAN.email)
+    );
     const { result } = renderHook(() => useBooking(options({ guardian: GUARDIAN })));
     await waitFor(() => expect(result.current.restore.restoring).toBe(false));
     expect(result.current.state.pendingService?.id).toBe(KIDS.id);
@@ -2327,5 +2336,350 @@ describe('useBooking — party.askWhoFirst', () => {
       })
     );
     expect(result.current.state.items.map((item) => item.service.id)).toEqual([KIDS.id]);
+  });
+});
+
+describe('a stored visit and who opens the wizard', () => {
+  const options = (extra: Partial<Parameters<typeof useBooking>[0]> = {}) => ({
+    config: PARITY_CONFIG,
+    labels: TEST_LABELS,
+    seed: { services: [KIDS, SMALL, PHONE_ONLY], resources: [BJARNE, OLA, NAMELESS], fromTs: NOW },
+    ...extra,
+  });
+  const KARI = accountMarker(GUARDIAN.email);
+  const SOMEBODY = accountMarker('someone@else.example');
+  const PENDING = {
+    submission: { items: [], contact: { phone: '' }, consentTerms: true, consentMarketing: false },
+    submitted: SUBMITTED(['Theo']),
+  } as Parameters<typeof attempts.rememberPending>[1];
+  const CONFIRMED = {
+    bookings: [{ id: 'bk-1', manageHref: '/bestill/administrer/t1' }],
+    submitted: SUBMITTED(['Theo']),
+  };
+  const settle = async (extra: Parameters<typeof options>[0]) => {
+    const { result } = renderHook(() => useBooking(options(extra)));
+    await waitFor(() => expect(result.current.restore.restoring).toBe(false));
+    return result;
+  };
+
+  it('shows a confirmation to the account that made it', async () => {
+    stubApi();
+    attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, KARI);
+    render(wizard({ guardian: GUARDIAN }));
+    expect(await screen.findByRole('heading', { name: /Timen er bekreftet/ })).toBeInTheDocument();
+  });
+
+  it.each([['another account', { guardian: GUARDIAN }, SOMEBODY]])(
+    'neither shows nor keeps a confirmation: %s',
+    async (_label, viewer, owner) => {
+      stubApi();
+      attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, owner);
+      render(wizard(viewer));
+      await waitFor(() => expect(attempts.readAttempt().confirmed).toBeUndefined());
+      expect(screen.queryByRole('heading', { name: /Timen er bekreftet/ })).toBeNull();
+      expect(window.sessionStorage.getItem(attempts.ATTEMPT_STORAGE_KEY)).not.toContain('Theo');
+    }
+  );
+
+  it.each([
+    ['a guest', null],
+    ['a login nobody could read', UNREAD_ACCOUNT],
+    ['another profile', SOMEBODY],
+  ])(
+    'gives %s their confirmation back at a login as the address they booked with',
+    async (_l, owner) => {
+      stubApi();
+      attempts.rememberConfirmed(attempts.readAttempt(), { ...CONFIRMED, contact: KARI }, owner);
+      expect((await settle({ guardian: GUARDIAN })).current.confirmed).not.toBeNull();
+    }
+  );
+
+  it('shows an unread login’s confirmation to no other account, and keeps it', async () => {
+    stubApi();
+    attempts.rememberConfirmed(
+      attempts.readAttempt(),
+      { ...CONFIRMED, contact: SOMEBODY },
+      UNREAD_ACCOUNT
+    );
+    const stored = attempts.readAttempt();
+    expect((await settle({ guardian: GUARDIAN })).current.confirmed).toBeNull();
+    expect(attempts.readAttempt()).toEqual(stored);
+  });
+
+  it.each([
+    ['another address', SOMEBODY],
+    ['no address', null],
+  ])(
+    'hides a guest’s confirmation with %s from an account, and keeps its links',
+    async (_l, contact) => {
+      stubApi();
+      attempts.rememberConfirmed(attempts.readAttempt(), { ...CONFIRMED, contact });
+      const stored = attempts.readAttempt();
+      expect((await settle({ guardian: GUARDIAN })).current.confirmed).toBeNull();
+      expect(attempts.readAttempt()).toEqual(stored);
+    }
+  );
+
+  it('keeps an unanswered visit whose retry the rate limit refused: it may be booked', async () => {
+    const { bodies } = stubApi({ create: { status: 429, body: { error: 'rateLimited' } } });
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    const stored = attempts.readAttempt();
+    const { result } = renderHook(() => useBooking(options({ guardian: GUARDIAN })));
+    await waitFor(() => expect(result.current.state.error).toBe('upstreamError'));
+    expect(attempts.readAttempt()).toEqual(stored);
+
+    // The next tap sends the same visit again.
+    await act(async () => {
+      await result.current.submit({ ...PENDING.submission, contact: { phone: '40000000' } });
+    });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(attempts.readAttempt()).toEqual(stored);
+  });
+
+  it('sends a first try the rate limit refused as the visitor has since changed it', async () => {
+    const { bodies } = stubApi({ create: { status: 429, body: { error: 'rateLimited' } } });
+    const result = await settle({});
+    const { nonce } = attempts.readAttempt();
+    const submit = (phone: string) =>
+      act(
+        async () =>
+          void (await result.current.submit({ ...PENDING.submission, contact: { phone } }))
+      );
+    await submit('40000000');
+    expect(result.current.state.error).toBe('conflict');
+    expect(attempts.readAttempt()).toEqual({ nonce, adClick: null, adSource: null });
+    await submit('40000001');
+    expect(bodies).toEqual([
+      expect.objectContaining({ contact: { phone: '40000000' } }),
+      expect.objectContaining({ contact: { phone: '40000001' } }),
+    ]);
+  });
+
+  it('knows an account by its marker, whatever its address and phone are now', async () => {
+    stubApi();
+    attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, 'marker');
+    const moved = { ...GUARDIAN, account: 'marker', email: 'new@example.test', phone: '41111111' };
+    expect((await settle({ guardian: moved })).current.confirmed).not.toBeNull();
+  });
+
+  it('gives a guest’s confirmation to the login that knew it by the address, for good', async () => {
+    stubApi();
+    attempts.rememberConfirmed(attempts.readAttempt(), { ...CONFIRMED, contact: KARI });
+    await settle({ guardian: { ...GUARDIAN, account: 'marker' } });
+    expect(attempts.readAttempt().owner).toBe('marker');
+  });
+
+  it('says nothing of an unanswered visit to another account, and says it to its own again', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, SOMEBODY);
+    expect((await settle({ guardian: GUARDIAN })).current.restore.unanswered).toBe(false);
+    const theirs = { ...GUARDIAN, email: 'someone@else.example' };
+    expect((await settle({ guardian: theirs })).current.restore.unanswered).toBe(true);
+  });
+
+  it('keeps the notice and the rebuilt hour from the next login, and has the notice back for its own', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    const result = await settle({});
+    expect(result.current.restore.unanswered).toBe(true);
+    expect(drafts.takeDraft()?.owner).toBe(KARI);
+    act(() => result.current.login.signIn({ ...GUARDIAN, email: 'someone@else.example' }));
+    expect(result.current.restore.unanswered).toBe(false);
+    act(() => result.current.login.signIn(GUARDIAN));
+    expect(result.current.restore.unanswered).toBe(true);
+  });
+
+  it('makes a visit a guest’s own once every chair of the lapsed one is replaced', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    const result = await settle({});
+    const [chair] = result.current.state.people;
+    act(() => result.current.people.choosePeople([chair], false));
+    act(() => result.current.dispatch({ type: 'toggleServiceFor', index: 0, service: SMALL }));
+    expect(drafts.takeDraft()?.owner).toBe(KARI);
+
+    act(() => result.current.people.choosePeople([{ key: 'guest:9' }], true));
+    act(() => result.current.pickService(KIDS));
+    const draft = drafts.takeDraft();
+    expect(draft?.items).toHaveLength(1);
+    expect(draft?.owner).toBeUndefined();
+  });
+
+  it('hides an account’s confirmation while nobody is known, and has it back on their next load', async () => {
+    stubApi();
+    attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, KARI);
+    const { nonce } = attempts.readAttempt();
+    const { result, unmount } = renderHook(() => useBooking(options()));
+    await waitFor(() => expect(result.current.restore.restoring).toBe(false));
+    expect(result.current.confirmed).toBeNull();
+    expect(attempts.readAttempt()).toMatchObject({
+      nonce,
+      confirmed: { bookings: [{ id: 'bk-1' }] },
+    });
+    unmount();
+    expect((await settle({ guardian: GUARDIAN })).current.confirmed).not.toBeNull();
+  });
+
+  it.each([
+    ['the session ran out where login is optional', {}, KARI],
+    ['a guest has logged in since', { guardian: GUARDIAN }, null],
+    ['a login nobody could read made it', { guardian: GUARDIAN }, UNREAD_ACCOUNT],
+  ])(
+    'says an unanswered visit may be booked, and re-sends nothing: %s',
+    async (_l, viewer, owner) => {
+      const { urls } = stubApi();
+      const { nonce } = attempts.readAttempt();
+      attempts.rememberPending(attempts.readAttempt(), PENDING, owner);
+      const result = await settle(viewer);
+      expect(result.current.restore.unanswered).toBe(true);
+      expect(result.current.state.items).toHaveLength(1);
+      expect(JSON.stringify(result.current.state.items)).not.toContain('Theo');
+      expect(urls.filter((url) => url.includes('/create'))).toEqual([]);
+      expect(attempts.readAttempt()).toEqual({
+        nonce,
+        adClick: null,
+        adSource: null,
+        unanswered: true,
+        ...(owner === null ? {} : { owner }),
+      });
+    }
+  );
+
+  it('says it again after a reload, until the visitor closes it', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    await settle({});
+    const again = await settle({});
+    expect(again.current.restore.unanswered).toBe(true);
+    act(() => again.current.restore.dismissUnanswered());
+    expect(again.current.restore.unanswered).toBe(false);
+    expect((await settle({})).current.restore.unanswered).toBe(false);
+  });
+
+  it('keeps saying it when the next try is refused, and stops at a confirmation', async () => {
+    stubApi({ create: { status: 409, body: { error: 'slotTaken' } } });
+    attempts.rememberPending(attempts.readAttempt(), PENDING, null);
+    const result = await settle({ guardian: GUARDIAN });
+    const submit = () => act(async () => void (await result.current.submit(PENDING.submission)));
+    await submit();
+    expect(result.current.restore.unanswered).toBe(true);
+    expect(attempts.readAttempt().unanswered).toBe(true);
+    expect(attempts.readAttempt().pending).toBeUndefined();
+
+    stubApi();
+    await submit();
+    expect(result.current.confirmed).not.toBeNull();
+    expect(result.current.restore.unanswered).toBe(false);
+    expect(attempts.readAttempt().unanswered).toBeUndefined();
+  });
+
+  it('opens on the link they followed, not the unanswered visit, and says both', async () => {
+    stubApi();
+    location.search = `?service=${KIDS.id}`;
+    attempts.rememberPending(attempts.readAttempt(), PENDING, null);
+    const result = await settle({ guardian: GUARDIAN });
+    expect(result.current.restore.unanswered).toBe(true);
+    expect(result.current.state.pendingService?.id).toBe(KIDS.id);
+    expect(result.current.state.items).toEqual([]);
+  });
+
+  it('uses up a stashed name an unanswered visit came before', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, null);
+    rebook.stashRebookWho('Jonas', KARI);
+    await settle({ guardian: GUARDIAN });
+    expect(rebook.takeRebookWho(KARI)).toBeNull();
+  });
+
+  it('keeps that sentence on the screen until the visitor closes it', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, null);
+    render(wizard({ guardian: GUARDIAN }));
+    const notice = await screen.findByTestId('wizard-unanswered');
+    expect(notice).toHaveTextContent(String(TEST_LABELS['wizard.unanswered']));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Lukk' }));
+    expect(screen.queryByTestId('wizard-unanswered')).toBeNull();
+  });
+
+  it('never re-sends another account’s unanswered visit, and keeps its nonce', async () => {
+    const { urls } = stubApi();
+    const { nonce } = attempts.readAttempt();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, SOMEBODY);
+    await settle({ guardian: GUARDIAN });
+    expect(urls.filter((url) => url.includes('/create'))).toEqual([]);
+    // Kept as a notice for its own account.
+    expect(attempts.readAttempt()).toEqual({
+      nonce,
+      adClick: null,
+      adSource: null,
+      owner: SOMEBODY,
+      unanswered: true,
+    });
+  });
+
+  it('puts an expired session at the login over its hour, without a name or a request', async () => {
+    const { urls } = stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    const config = { ...PARITY_CONFIG, account: { ...PARITY_CONFIG.account, required: true } };
+    const result = await settle({ config });
+    expect(result.current.login.sessionLost).toBe(true);
+    expect(result.current.restore.unanswered).toBe(true);
+    expect(result.current.state.items).toHaveLength(1);
+    expect(JSON.stringify(result.current.state)).not.toContain('Theo');
+    expect(urls.filter((url) => url.includes('/create'))).toEqual([]);
+  });
+
+  it.each([
+    ['restores a draft to the account that built it', KARI, 1],
+    ['restores a guest’s draft to the login it waited for', null, 1],
+    ['drops another account’s draft', SOMEBODY, 0],
+  ])('%s', async (_label, owner, lines) => {
+    stubApi();
+    location.search = '?resume=1';
+    drafts.stashDraft({
+      ...(owner === null ? {} : { owner }),
+      items: [{ serviceId: KIDS.id, bookedForName: 'Per', bookedForBirthYear: 2017, adult: false }],
+      resourceId: null,
+      partyMode: 'sequential',
+      startTs: null,
+      resolvedResourceId: null,
+      partyResourceIds: null,
+    });
+    const result = await settle({ guardian: GUARDIAN });
+    expect(result.current.state.items).toHaveLength(lines);
+  });
+
+  it('keeps a draft its account’s when the session runs out over it', async () => {
+    stubApi({ create: { status: 401, body: { error: 'accountRequired' } } });
+    location.search = '?resume=1';
+    drafts.stashDraft({
+      owner: KARI as string,
+      items: [{ serviceId: KIDS.id, bookedForName: 'Per', bookedForBirthYear: 2017, adult: false }],
+      resourceId: null,
+      partyMode: 'sequential',
+      startTs: null,
+      resolvedResourceId: null,
+      partyResourceIds: null,
+    });
+    const result = await settle({ guardian: GUARDIAN });
+    await act(async () => void (await result.current.submit(PENDING.submission)));
+    expect(result.current.login.sessionLost).toBe(true);
+    expect(result.current.restore.unanswered).toBe(false);
+
+    // A login they cancelled: the hour is there, still theirs, with no name.
+    const back = await settle({});
+    expect(back.current.state.items).toHaveLength(1);
+    expect(JSON.stringify(back.current.state)).not.toContain('"Per"');
+    expect(drafts.takeDraft()?.owner).toBe(KARI);
+  });
+
+  it('says a visit may be booked when its resend finds the session gone', async () => {
+    stubApi({ create: { status: 401, body: { error: 'accountRequired' } } });
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    const { result } = renderHook(() => useBooking(options({ guardian: GUARDIAN })));
+    await waitFor(() => expect(result.current.login.sessionLost).toBe(true));
+    expect(result.current.restore.unanswered).toBe(true);
+    expect(attempts.readAttempt().unanswered).toBe(true);
   });
 });

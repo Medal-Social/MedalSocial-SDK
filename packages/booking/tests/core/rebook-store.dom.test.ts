@@ -32,6 +32,23 @@ describe('rebook-store', () => {
     expect(takeRebookWho()).toBeNull();
   });
 
+  it('hands an account’s name to that account alone, and forgets it either way', () => {
+    stashRebookWho('Jonas', 'kari');
+    expect(takeRebookWho('ola')).toBeNull();
+    expect(takeRebookWho('kari')).toBeNull();
+    stashRebookWho('Jonas', 'kari');
+    expect(takeRebookWho()).toBeNull();
+    stashRebookWho('Jonas', 'kari');
+    expect(takeRebookWho('kari')).toBe('Jonas');
+  });
+
+  it('reads anything it did not write as nothing stashed', () => {
+    for (const raw of ['Jonas', '{"name":1}', 'null']) {
+      window.sessionStorage.setItem('demo:booking:rebook-who', raw);
+      expect(takeRebookWho()).toBeNull();
+    }
+  });
+
   it('keeps the name out of every other storage key', () => {
     stashRebookWho('Jonas');
 

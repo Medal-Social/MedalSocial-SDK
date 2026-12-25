@@ -32,13 +32,19 @@ function answer(status: number, body: unknown) {
   return Promise.resolve(Response.json(body, { status }));
 }
 
-function Subject({ vippsLinked = false }: { vippsLinked?: boolean }) {
+function Subject({
+  vippsLinked = false,
+  email = 'kari@example.com',
+}: {
+  vippsLinked?: boolean;
+  email?: string;
+}) {
   return (
     <Kit>
       {(booking) => (
         <PortalEmailChange
           booking={booking}
-          email="kari@example.com"
+          email={email}
           vippsLinked={vippsLinked}
           startVippsLink={startVippsLink}
           resendDelayMs={30_000}

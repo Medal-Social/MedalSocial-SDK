@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { accountMarker } from '../../../src/core/account-marker';
 import type { PortalProfileDto } from '../../../src/core/portal/dto';
 import { PortalThrottledError } from '../../../src/next/portal/medal-portal';
 import { loginVerifyRoute } from '../../../src/next/routes/portal-routes';
@@ -82,6 +83,7 @@ describe('POST /api/portal/login/verify', () => {
     expect(JSON.parse(text)).toEqual({
       ok: true,
       guardian: {
+        account: accountMarker('ct-1'),
         firstName: 'Kari',
         lastName: null,
         email: 'kari@example.com',

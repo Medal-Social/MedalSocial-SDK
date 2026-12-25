@@ -75,6 +75,17 @@ describe("portal.login.vipps.exchange (SDK-6)", () => {
     expect(data.expires_at_iso).toBe("2026-09-18T12:00:00.000Z");
   });
 
+  it("sends the browser binding the login started with", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => mockJson({ data: { session_token: "ps_1" } }));
+    await medal().portal.login.vipps.exchange({ grant: "g_1", browser_binding: "b_1" });
+    expect(JSON.parse(spy.mock.calls[0]?.[1]?.body as string)).toEqual({
+      grant: "g_1",
+      browser_binding: "b_1",
+    });
+  });
+
   it("sends the grant exactly once — a retry would meet a consumed grant", async () => {
     const spy = vi.spyOn(globalThis, "fetch");
     spy.mockResolvedValue(new Response("", { status: 503, statusText: "Error" }));
