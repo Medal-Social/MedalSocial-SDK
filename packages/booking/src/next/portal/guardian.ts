@@ -82,7 +82,7 @@ export function createGuardian(
       ]);
       const last = firstBookingFor(profile.family, completedNewestFirst(bookings?.past ?? []));
       return {
-        account: accountMarker(profile.contactId) ?? undefined,
+        account: accountMarker(profile.contactId),
         firstName: profile.firstName,
         lastName: profile.lastName,
         email: profile.email,

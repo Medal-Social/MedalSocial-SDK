@@ -256,7 +256,7 @@ export interface BookingGuardian {
    * Whose the tab's stored booking is (`accountMarker` of the `contactId`).
    * Absent from a guardian the site made itself: the address is marked instead.
    */
-  account?: string;
+  account?: string | null;
   firstName: string | null;
   lastName: string | null;
   email: string;
