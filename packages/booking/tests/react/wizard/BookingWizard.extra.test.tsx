@@ -2478,6 +2478,18 @@ describe('a stored visit and who opens the wizard', () => {
     expect((await settle({ guardian: theirs })).current.restore.unanswered).toBe(true);
   });
 
+  it('keeps the notice and the rebuilt hour from the next login, and has the notice back for its own', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    const result = await settle({});
+    expect(result.current.restore.unanswered).toBe(true);
+    expect(drafts.takeDraft()?.owner).toBe(KARI);
+    act(() => result.current.login.signIn({ ...GUARDIAN, email: 'someone@else.example' }));
+    expect(result.current.restore.unanswered).toBe(false);
+    act(() => result.current.login.signIn(GUARDIAN));
+    expect(result.current.restore.unanswered).toBe(true);
+  });
+
   it('hides an account’s confirmation while nobody is known, and has it back on their next load', async () => {
     stubApi();
     attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, KARI);

@@ -254,7 +254,8 @@ export interface BookingSubmission {
 export interface BookingGuardian {
   /**
    * Whose the tab's stored booking is (`accountMarker` of the `contactId`).
-   * Absent from a guardian the site made itself: the address is marked instead.
+   * A site that makes its own guardian passes `accountMarker(profile.contactId)`
+   * to match the portal; without it the address is marked instead.
    */
   account?: string | null;
   firstName: string | null;

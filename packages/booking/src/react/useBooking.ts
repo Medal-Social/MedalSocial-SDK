@@ -613,7 +613,7 @@ export function useBooking(options: UseBookingOptions) {
   /** The gate is back because the session ran out — until the next login. */
   const [sessionLost, setSessionLost] = useState(false);
   /** An earlier visit was sent, never answered, and is not this visitor's to re-send. */
-  const [unanswered, setUnanswered] = useState(false);
+  const [notice, setNotice] = useState<{ owner: string | null } | null>(null);
   const arrivedAsNow = arrivalExpired ? null : arrivedAs;
   // A login decides who the parent is, even one whose profile read failed:
   // falling back to who ARRIVED would hand account B the family and
@@ -1272,7 +1272,9 @@ export function useBooking(options: UseBookingOptions) {
         if (unsure && !linked) {
           kit.rebook.takeRebookWho(account);
           setAttempt(stored);
-          setUnanswered(true);
+          setNotice({ owner });
+          // Still that account's: the next login must not claim it as a guest's.
+          lapsed.current = owner;
           rebuildSubmitted(sent.submitted, true);
           if (account === null && config.account.required && options.loginOffered !== false) {
             setSessionLost(true);
@@ -1293,7 +1295,7 @@ export function useBooking(options: UseBookingOptions) {
         }
       }
     }
-    if (stored.unanswered && mayOwnRecord(stored.owner ?? null, account)) setUnanswered(true);
+    if (stored.unanswered) setNotice({ owner: stored.owner ?? null });
     // A fresh link beats a remembered confirmation (not a pending attempt).
     if (linked && stored.confirmed !== undefined && stored.pending === undefined) {
       kit.attempts.clearAttempt();
@@ -2166,7 +2168,7 @@ export function useBooking(options: UseBookingOptions) {
           sendOptions?.replay === true ||
           (sendOptions?.pending === true && rebookLink.current !== null);
         if (sessionGone) {
-          if (resent) setUnanswered(true);
+          if (resent) setNotice({ owner: account });
           lapsed.current = account;
           setSignedIn(null);
           setArrivalExpired(true);
@@ -2265,7 +2267,7 @@ export function useBooking(options: UseBookingOptions) {
         ? kit.paths.calendarPath(tokens)
         : null;
       setConfirmed({ bookings: confirmedBookings, submitted, calendarPath });
-      setUnanswered(false);
+      setNotice(null);
       // Kept, not cleared, so a refresh cannot take the manage links with it.
       kit.attempts.rememberConfirmed(
         current,
@@ -2311,6 +2313,7 @@ export function useBooking(options: UseBookingOptions) {
   /** «Book again» on the confirmation: a clean wizard with a fresh attempt. */
   function startOver() {
     kit.attempts.clearAttempt();
+    lapsed.current = null;
     setAttempt(kit.attempts.readAttempt());
     setPendingAttempt(null);
     // The openings were read before the booking just made: drop them.
@@ -2570,10 +2573,10 @@ export function useBooking(options: UseBookingOptions) {
       linked,
       resuming,
       /** A visit from before the login changed may be booked: say so. */
-      unanswered,
+      unanswered: notice !== null && mayOwnRecord(notice.owner, account),
       dismissUnanswered: () => {
         kit.attempts.dismissUnanswered();
-        setUnanswered(false);
+        setNotice(null);
       },
     },
   };
