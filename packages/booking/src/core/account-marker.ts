@@ -14,9 +14,15 @@ export function ownsRecord(owner: string | null, account: string | null): boolea
   return owner === account && owner !== UNREAD_ACCOUNT;
 }
 
+/** Whether a record may be the visitor's: only two known, different accounts rule it out. */
+export function mayOwnRecord(owner: string | null, account: string | null): boolean {
+  return owner === account || !isKnownAccount(owner) || !isKnownAccount(account);
+}
+
 /**
  * Whose a stored attempt, draft or «book again» name is: a short marker of
- * the account's address, or `null` for a guest. Kept beside the record so a
+ * the account's `contactId`, which no change of address or phone moves, or
+ * `null` for a guest. (An address is marked too, to know a guest by.) Kept beside the record so a
  * wizard opened by another account in the same tab — a shared tablet, a
  * session that ran out — can tell the record is not theirs.
  *
@@ -24,13 +30,13 @@ export function ownsRecord(owner: string | null, account: string | null): boolea
  * cryptographic hash and hides nothing. It is synchronous because the restore
  * runs before the first paint, where Web Crypto cannot answer.
  */
-export function accountMarker(email: string | null | undefined): string | null {
-  const address = email?.trim().toLowerCase();
-  if (!address) return null;
+export function accountMarker(id: string | null | undefined): string | null {
+  const value = id?.trim().toLowerCase();
+  if (!value) return null;
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
-  for (let index = 0; index < address.length; index += 1) {
-    const code = address.charCodeAt(index);
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
     h1 = Math.imul(h1 ^ code, 2654435761);
     h2 = Math.imul(h2 ^ code, 1597334677);
   }

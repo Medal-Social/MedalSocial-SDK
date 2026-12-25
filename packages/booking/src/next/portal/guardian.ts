@@ -1,3 +1,4 @@
+import { accountMarker } from '../../core/account-marker';
 import type { PortalBookingDto, PortalFamilyMemberDto } from '../../core/portal/dto';
 import { completedNewestFirst, firstBookingFor } from '../../core/portal/family';
 import type { BookingFamilyMember, BookingGuardian } from '../../core/types';
@@ -59,8 +60,8 @@ export function toBookingFamilyMember(
  * have typed into anyway.
  *
  * The narrowing to `BookingGuardian` is deliberate and happens HERE, on the
- * server: `contactId`, the marketing flag and the bransjemal labels stay behind
- * because the wizard renders none of them.
+ * server: the marketing flag and the bransjemal labels stay behind because the
+ * wizard renders neither, and of the `contactId` only a marker travels.
  */
 export function createGuardian(
   portal: Pick<PortalSeam, 'getMe' | 'getMyBookings'>,
@@ -81,6 +82,7 @@ export function createGuardian(
       ]);
       const last = firstBookingFor(profile.family, completedNewestFirst(bookings?.past ?? []));
       return {
+        account: accountMarker(profile.contactId) ?? undefined,
         firstName: profile.firstName,
         lastName: profile.lastName,
         email: profile.email,

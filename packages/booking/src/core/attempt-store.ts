@@ -1,4 +1,4 @@
-import { UNREAD_ACCOUNT } from './account-marker';
+import { mayOwnRecord } from './account-marker';
 import type { BookingAdClick } from './ad-click';
 import type { BookingAdSource } from './ad-source';
 import type { WizardItem, WizardState } from './machine';
@@ -123,8 +123,6 @@ export interface BookingAttempt {
     calendarPath?: string | null;
     /** The address it was booked with (`accountMarker`), `null` for none. */
     contact?: string | null;
-    /** The account's marker before an address change nobody could confirm: it may still hold. */
-    formerContact?: string;
   };
 }
 
@@ -154,11 +152,6 @@ export interface AttemptStore {
   ): void;
   /** The visitor closed the notice about an unanswered visit. */
   dismissUnanswered(): void;
-  /**
-   * The account's address changed: what it owns, or booked with that address,
-   * goes with it. Not `sure` it changed: kept for a login as either.
-   */
-  moveOwner(from: string | null, to: string | null, sure?: boolean): void;
   /** Drop it all; `unanswered` keeps the notice about an earlier visit, under a new nonce. */
   clearAttempt(unanswered?: boolean): void;
 }
@@ -226,11 +219,14 @@ export function createAttemptStore(namespace: string): AttemptStore {
     pending: NonNullable<BookingAttempt['pending']>,
     owner: string | null = null
   ): void {
+    const before = readStored();
     write({
       nonce: attempt.nonce,
       ...(owner === null ? {} : { owner }),
-      // An earlier visit may still be booked: only an answer or the visitor ends that.
-      ...(readStored()?.unanswered ? { unanswered: true } : {}),
+      // An earlier visit of theirs may still be booked: only an answer or the visitor ends that.
+      ...(before?.unanswered && mayOwnRecord(before.owner ?? null, owner)
+        ? { unanswered: true }
+        : {}),
       pending,
     });
   }
@@ -268,29 +264,18 @@ export function createAttemptStore(namespace: string): AttemptStore {
     adSource: BookingAdSource | null = null,
     unanswered = false
   ): void {
-    write({ nonce: attempt.nonce, adClick, adSource, ...(unanswered ? { unanswered } : {}) });
+    write({ nonce: attempt.nonce, adClick, adSource, ...(unanswered ? notice() : {}) });
+  }
+
+  /** The «may be booked» flag, with whose visit it is about. */
+  function notice(): Pick<BookingAttempt, 'owner' | 'unanswered'> {
+    const owner = readStored()?.owner;
+    return { ...(owner ? { owner } : {}), unanswered: true };
   }
 
   function dismissUnanswered(): void {
     const { unanswered: _closed, ...attempt } = readAttempt();
     write(attempt);
-  }
-
-  function moveOwner(from: string | null, to: string | null, sure = true): void {
-    const stored = readStored();
-    if (stored === null || from === null) return;
-    const { at: _at, ...attempt } = stored;
-    const owned = attempt.owner === from;
-    const { confirmed } = attempt;
-    const theirs = confirmed !== undefined && (owned || confirmed.contact === from);
-    if (!owned && !theirs) return;
-    write({
-      ...attempt,
-      ...(owned ? { owner: sure && to !== null ? to : UNREAD_ACCOUNT } : {}),
-      ...(theirs
-        ? { confirmed: { ...confirmed, contact: to, ...(sure ? {} : { formerContact: from }) } }
-        : {}),
-    });
   }
 
   /**
@@ -304,12 +289,13 @@ export function createAttemptStore(namespace: string): AttemptStore {
    */
   function clearAttempt(unanswered = false): void {
     if (typeof window === 'undefined') return;
+    const kept = unanswered ? notice() : null;
     try {
       window.sessionStorage.removeItem(STORAGE_KEY);
     } catch {
       // Nothing to do, and nothing worth failing a booking over.
     }
-    if (unanswered) write({ nonce: crypto.randomUUID(), unanswered });
+    if (kept !== null) write({ nonce: crypto.randomUUID(), ...kept });
   }
 
   return {
@@ -319,7 +305,6 @@ export function createAttemptStore(namespace: string): AttemptStore {
     rememberConfirmed,
     releasePending,
     dismissUnanswered,
-    moveOwner,
     clearAttempt,
   };
 }

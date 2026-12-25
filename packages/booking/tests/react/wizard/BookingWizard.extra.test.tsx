@@ -2384,25 +2384,12 @@ describe('a stored visit and who opens the wizard', () => {
   it.each([
     ['a guest', null],
     ['a login nobody could read', UNREAD_ACCOUNT],
+    ['another profile', SOMEBODY],
   ])(
     'gives %s their confirmation back at a login as the address they booked with',
     async (_l, owner) => {
       stubApi();
       attempts.rememberConfirmed(attempts.readAttempt(), { ...CONFIRMED, contact: KARI }, owner);
-      expect((await settle({ guardian: GUARDIAN })).current.confirmed).not.toBeNull();
-    }
-  );
-
-  it.each(['contact', 'formerContact'])(
-    'gives it back after an unsure address change, by %s',
-    async (key) => {
-      stubApi();
-      const either = { contact: SOMEBODY, formerContact: 'x', [key]: KARI as string };
-      attempts.rememberConfirmed(
-        attempts.readAttempt(),
-        { ...CONFIRMED, ...either },
-        UNREAD_ACCOUNT
-      );
       expect((await settle({ guardian: GUARDIAN })).current.confirmed).not.toBeNull();
     }
   );
@@ -2469,11 +2456,26 @@ describe('a stored visit and who opens the wizard', () => {
     ]);
   });
 
-  it('knows a profile without an address by its phone', async () => {
+  it('knows an account by its marker, whatever its address and phone are now', async () => {
     stubApi();
-    const guardian = { ...GUARDIAN, email: '', phone: '+4740000000' };
-    attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, accountMarker(guardian.phone));
-    expect((await settle({ guardian })).current.confirmed).not.toBeNull();
+    attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, 'marker');
+    const moved = { ...GUARDIAN, account: 'marker', email: 'new@example.test', phone: '41111111' };
+    expect((await settle({ guardian: moved })).current.confirmed).not.toBeNull();
+  });
+
+  it('gives a guest’s confirmation to the login that knew it by the address, for good', async () => {
+    stubApi();
+    attempts.rememberConfirmed(attempts.readAttempt(), { ...CONFIRMED, contact: KARI });
+    await settle({ guardian: { ...GUARDIAN, account: 'marker' } });
+    expect(attempts.readAttempt().owner).toBe('marker');
+  });
+
+  it('says nothing of an unanswered visit to another account, and says it to its own again', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, SOMEBODY);
+    expect((await settle({ guardian: GUARDIAN })).current.restore.unanswered).toBe(false);
+    const theirs = { ...GUARDIAN, email: 'someone@else.example' };
+    expect((await settle({ guardian: theirs })).current.restore.unanswered).toBe(true);
   });
 
   it('hides an account’s confirmation while nobody is known, and has it back on their next load', async () => {
@@ -2511,6 +2513,7 @@ describe('a stored visit and who opens the wizard', () => {
         adClick: null,
         adSource: null,
         unanswered: true,
+        ...(owner === null ? {} : { owner }),
       });
     }
   );
@@ -2577,7 +2580,14 @@ describe('a stored visit and who opens the wizard', () => {
     attempts.rememberPending(attempts.readAttempt(), PENDING, SOMEBODY);
     await settle({ guardian: GUARDIAN });
     expect(urls.filter((url) => url.includes('/create'))).toEqual([]);
-    expect(attempts.readAttempt()).toEqual({ nonce, adClick: null, adSource: null });
+    // Kept as a notice for its own account.
+    expect(attempts.readAttempt()).toEqual({
+      nonce,
+      adClick: null,
+      adSource: null,
+      owner: SOMEBODY,
+      unanswered: true,
+    });
   });
 
   it('puts an expired session at the login over its hour, without a name or a request', async () => {

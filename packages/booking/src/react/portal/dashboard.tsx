@@ -111,7 +111,7 @@ export function PortalDashboard(props: PortalDashboardProps) {
   const familyHeading = labels['portal.family.heading'];
 
   /** Whom the tab's stored names belong to, as the wizard knows them. */
-  const account = profile.email || profile.phone;
+  const account = profile.contactId;
 
   return (
     <>
@@ -246,7 +246,6 @@ export function PortalDashboard(props: PortalDashboardProps) {
               <PortalEmailChange
                 booking={booking}
                 email={profile.email}
-                phone={profile.phone}
                 vippsLinked={profile.vippsLinked}
                 startVippsLink={actions.startVippsLink}
               />

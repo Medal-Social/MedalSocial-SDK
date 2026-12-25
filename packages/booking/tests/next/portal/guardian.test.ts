@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { accountMarker } from '../../../src/core/account-marker';
 
 import type { PortalBookingDto, PortalProfileDto } from '../../../src/core/portal/dto';
 import { createGuardian, toBookingFamilyMember } from '../../../src/next/portal/guardian';
@@ -78,7 +79,9 @@ describe('guardianFromSession', () => {
         },
       },
     ]);
-    // The salon's note stays on the server.
+    // Whose they are travels as a marker; the id and the salon's note stay on the server.
+    expect(guardian?.account).toBe(accountMarker(PROFILE.contactId));
+    expect(JSON.stringify(guardian)).not.toContain(PROFILE.contactId);
     expect(JSON.stringify(guardian)).not.toContain('Redd for maskin');
   });
 

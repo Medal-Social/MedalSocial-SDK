@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   accountMarker,
   isKnownAccount,
+  mayOwnRecord,
   ownsRecord,
   UNREAD_ACCOUNT,
 } from '../../src/core/account-marker';
@@ -35,5 +36,8 @@ describe('ownsRecord', () => {
     expect(ownsRecord(UNREAD_ACCOUNT, null)).toBe(false);
     expect(ownsRecord(UNREAD_ACCOUNT, UNREAD_ACCOUNT)).toBe(false);
     expect([null, UNREAD_ACCOUNT, 'kari'].map(isKnownAccount)).toEqual([false, false, true]);
+    expect(mayOwnRecord(UNREAD_ACCOUNT, 'kari')).toBe(true);
+    expect(mayOwnRecord('kari', null)).toBe(true);
+    expect(mayOwnRecord('kari', 'ola')).toBe(false);
   });
 });

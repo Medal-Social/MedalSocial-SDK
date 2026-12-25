@@ -26,7 +26,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { accountMarker, isKnownAccount, ownsRecord, UNREAD_ACCOUNT } from '../core/account-marker';
+import { accountMarker, mayOwnRecord, ownsRecord, UNREAD_ACCOUNT } from '../core/account-marker';
 import { adClickOf, type BookingAdClick } from '../core/ad-click';
 import { adSourceOf, type BookingAdSource } from '../core/ad-source';
 import type { AgeRange } from '../core/age';
@@ -619,9 +619,10 @@ export function useBooking(options: UseBookingOptions) {
   // falling back to who ARRIVED would hand account B the family and
   // details of account A, whose seats `signIn` has just let go.
   const guardian = signedIn === null ? arrivedAsNow : signedIn.guardian;
-  /** Whose the tab's stored records are (by phone, for a profile with no address); `null` for a guest. */
+  /** Whose the tab's stored records are; `null` for a guest. */
   const account =
-    accountMarker(guardian?.email || guardian?.phone) ??
+    guardian?.account ??
+    accountMarker(guardian?.email) ??
     (signedIn !== null || arrivedAsNow !== null ? UNREAD_ACCOUNT : null);
   /** Whose visit is on the screen since their session ran out: its draft stays theirs. */
   const lapsed = useRef<string | null>(null);
@@ -1257,13 +1258,13 @@ export function useBooking(options: UseBookingOptions) {
     // — is neither shown nor re-sent.
     if (!ownsRecord(owner, account)) {
       // With either side unknown it may still be this visitor's own.
-      const unsure = !isKnownAccount(owner) || !isKnownAccount(account);
+      const unsure = mayOwnRecord(owner, account);
       const sent = stored.pending;
       if (sent !== undefined) {
         // It keeps its nonce only, as on `accountRequired`: the same parent's
         // resend must meet it.
         const { adClick, adSource } = sent.submission;
-        kit.attempts.releasePending(stored, adClick ?? null, adSource ?? null, unsure);
+        kit.attempts.releasePending(stored, adClick ?? null, adSource ?? null, true);
         stored = kit.attempts.readAttempt();
         // Probably the same person, whose session ran out or began between two
         // loads: the same hour with no name on the screen, and the login again
@@ -1282,16 +1283,17 @@ export function useBooking(options: UseBookingOptions) {
         // A login as the address it was booked with has it back. Otherwise it
         // is hidden but kept while unsure: it may be the only copy of the
         // manage links.
-        const { contact, formerContact } = stored.confirmed;
-        const theirs = isKnownAccount(account) && [contact, formerContact].includes(account);
-        if (unsure && !theirs) stored = { nonce: crypto.randomUUID() };
-        else if (!unsure) {
+        const address = accountMarker(guardian?.email);
+        if (address !== null && stored.confirmed.contact === address) {
+          kit.attempts.rememberConfirmed(stored, stored.confirmed, account);
+        } else if (unsure) stored = { nonce: crypto.randomUUID() };
+        else {
           kit.attempts.clearAttempt();
           stored = kit.attempts.readAttempt();
         }
       }
     }
-    if (stored.unanswered) setUnanswered(true);
+    if (stored.unanswered && mayOwnRecord(stored.owner ?? null, account)) setUnanswered(true);
     // A fresh link beats a remembered confirmation (not a pending attempt).
     if (linked && stored.confirmed !== undefined && stored.pending === undefined) {
       kit.attempts.clearAttempt();
@@ -1319,7 +1321,7 @@ export function useBooking(options: UseBookingOptions) {
         if (draft === null) return null;
         const owner = draft.owner ?? null;
         if (owner === null || ownsRecord(owner, account)) restoreDraft(draft);
-        else if (!isKnownAccount(owner) || !isKnownAccount(account)) {
+        else if (mayOwnRecord(owner, account)) {
           // A login cancelled over an expired session: the hour, still that
           // account's, with no name on the screen.
           lapsed.current = owner;

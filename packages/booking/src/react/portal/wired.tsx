@@ -114,16 +114,7 @@ export function PortalProfileForm({
           ...(lastName ? { last_name: lastName } : {}),
           phone,
         });
-        const result = settleAction(answer, booking, unreachable, (value) => {
-          // Without an address the phone is what the tab's stored booking knows them by.
-          if (!profile.email) {
-            booking.kit.attempts.moveOwner(
-              accountMarker(profile.phone),
-              accountMarker(value.profile.phone)
-            );
-          }
-          return value;
-        });
+        const result = settleAction(answer, booking, unreachable, (value) => value);
         return result.ok || result.kind === 'session' || !rejectedPhone(answer)
           ? result
           : { ...result, field: 'phone' as const };
@@ -322,7 +313,7 @@ export function PortalChildCards({
   account,
 }: Wired & {
   kids: ChildSummary[];
-  /** The logged-in address, so a stashed name is theirs alone. */
+  /** The profile's `contactId`, so a stashed name is theirs alone. */
   account?: string | null;
   bookingHref?: string;
   variant?: ChildCardsVariant;
@@ -361,7 +352,7 @@ export function PortalRebookCards({
 }: Wired & {
   suggestions: RebookSuggestion[];
   bookingHref?: string;
-  /** The logged-in address, so a stashed name is theirs alone. */
+  /** The profile's `contactId`, so a stashed name is theirs alone. */
   account?: string | null;
 }) {
   const { kit } = booking;

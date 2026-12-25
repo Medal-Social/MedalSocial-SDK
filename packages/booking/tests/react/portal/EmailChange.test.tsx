@@ -11,8 +11,6 @@ const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 import type { VippsLinkStartResult } from '@medalsocial/meda/booking';
-import { accountMarker, UNREAD_ACCOUNT } from '../../../src/core/account-marker';
-import { createStores } from '../../../src/core/stores';
 import { PortalEmailChange } from '../../../src/react/portal/email-change';
 import { TEST_LABELS } from '../../support/labels';
 import { PARITY_CONFIG } from '../../support/parity-config';
@@ -37,11 +35,9 @@ function answer(status: number, body: unknown) {
 function Subject({
   vippsLinked = false,
   email = 'kari@example.com',
-  phone,
 }: {
   vippsLinked?: boolean;
   email?: string;
-  phone?: string;
 }) {
   return (
     <Kit>
@@ -49,7 +45,6 @@ function Subject({
         <PortalEmailChange
           booking={booking}
           email={email}
-          phone={phone}
           vippsLinked={vippsLinked}
           startVippsLink={startVippsLink}
           resendDelayMs={30_000}
@@ -97,44 +92,6 @@ describe('PortalEmailChange', () => {
     expect(
       screen.getByRole('button', { name: label('emailChange.buttonLabel') })
     ).toHaveTextContent(label('emailChange.button'));
-  });
-
-  it('takes a booking this tab remembers along to the new address, and nobody else’s', async () => {
-    const { readAttempt, rememberPending } = createStores(PARITY_CONFIG.storageNamespace);
-    const change = async (owner: string | null) => {
-      window.sessionStorage.clear();
-      rememberPending(readAttempt(), {} as Parameters<typeof rememberPending>[1], owner);
-      const { unmount } = render(<Subject />);
-      await openAndSend();
-      await enterCode('007123');
-      await screen.findByText(label('emailChange.doneTitle'));
-      unmount();
-      return readAttempt().owner;
-    };
-    expect(await change(accountMarker('kari@example.com'))).toBe(
-      accountMarker('kari.ny@example.com')
-    );
-    expect(await change('somebody-else')).toBe('somebody-else');
-  });
-
-  it('knows a profile without an address by its phone, and keeps a booking an unsure change may have moved', async () => {
-    const { readAttempt, rememberPending } = createStores(PARITY_CONFIG.storageNamespace);
-    const phone = '+4740000000';
-    fetchMock.mockImplementation((input) =>
-      String(input).endsWith('/email/start')
-        ? answer(200, { ok: true, to: null })
-        : answer(502, { ok: false, reason: 'unconfirmed' })
-    );
-    rememberPending(
-      readAttempt(),
-      {} as Parameters<typeof rememberPending>[1],
-      accountMarker(phone)
-    );
-    render(<Subject email="" phone={phone} />);
-    await openAndSend();
-    await enterCode('007123');
-    await screen.findByText(label('emailChange.unconfirmedTitle'));
-    expect(readAttempt().owner).toBe(UNREAD_ACCOUNT);
   });
 
   it('walks both steps: sends the code, verifies it, and says where mail now goes', async () => {

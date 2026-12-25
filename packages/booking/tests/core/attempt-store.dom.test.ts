@@ -4,7 +4,6 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UNREAD_ACCOUNT } from '../../src/core/account-marker';
 import { ATTEMPT_TTL_MS, createAttemptStore } from '../../src/core/attempt-store';
 import { PARITY_CONFIG } from '../support/parity-config';
 
@@ -47,38 +46,19 @@ describe('createAttemptStore', () => {
     });
   });
 
-  describe('moveOwner', () => {
-    const confirmed = { bookings: [], submitted: SUBMITTED, contact: 'old' };
-    const moved = (contact: string, owner: string | null, sure?: boolean) => {
-      store.rememberConfirmed({ nonce: 'n' }, { ...confirmed, contact }, owner);
-      store.moveOwner('old', 'new', sure);
-      const { owner: now, confirmed: kept } = store.readAttempt();
-      return [now, kept?.contact];
-    };
+  it('keeps whose visit the notice is about, and shows it to nobody else’s booking', () => {
+    const pending = { submission: SUBMISSION, submitted: SUBMITTED };
+    store.rememberPending(store.readAttempt(), pending, 'kari');
+    store.releasePending(store.readAttempt(), null, null, true);
+    expect(store.readAttempt()).toMatchObject({ owner: 'kari', unanswered: true });
+    store.clearAttempt(true);
+    expect(store.readAttempt()).toMatchObject({ owner: 'kari', unanswered: true });
 
-    it('takes along what the account owns, or booked as a guest with the address', () => {
-      expect(moved('old', 'old')).toEqual(['new', 'new']);
-      expect(moved('old', null)).toEqual([undefined, 'new']);
-    });
-
-    it('leaves what is somebody else’s', () => {
-      expect(moved('other', 'someone')).toEqual(['someone', 'other']);
-      expect(moved('other', null)).toEqual([undefined, 'other']);
-      window.sessionStorage.clear();
-      store.moveOwner('old', 'new');
-      expect(window.sessionStorage.getItem(KEY)).toBeNull();
-    });
-
-    it('keeps it for a login as either address when the change is not certain', () => {
-      expect(moved('old', 'old', false)).toEqual([UNREAD_ACCOUNT, 'new']);
-      expect(store.readAttempt().confirmed?.formerContact).toBe('old');
-    });
-
-    it('never makes it a guest’s, for a profile left with nothing to know it by', () => {
-      store.rememberConfirmed({ nonce: 'n' }, confirmed, 'old');
-      store.moveOwner('old', null);
-      expect(store.readAttempt().owner).toBe(UNREAD_ACCOUNT);
-    });
+    store.rememberPending(store.readAttempt(), pending, 'kari');
+    expect(store.readAttempt().unanswered).toBe(true);
+    store.rememberPending(store.readAttempt(), pending, 'ola');
+    expect(store.readAttempt()).toMatchObject({ owner: 'ola' });
+    expect(store.readAttempt().unanswered).toBeUndefined();
   });
 
   it('drops a pending submission but keeps its nonce on releasePending', () => {
