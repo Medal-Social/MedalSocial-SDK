@@ -2453,6 +2453,8 @@ export function useBooking(options: UseBookingOptions) {
     const stays = (key: string) =>
       people.includes(state.people.find((p) => p.key === key) as WizardPerson);
     setKeptSeats((current) => current.filter(stays));
+    // Every chair replaced: a new visit, no longer the lapsed account's.
+    if (!state.people.some((person) => stays(person.key))) lapsed.current = null;
     const waiting = [...(awaitingIds.current ?? [])].filter(([key]) => stays(key));
     awaitingIds.current = waiting.length > 0 ? new Map(waiting) : null;
     dispatch({

@@ -2490,6 +2490,22 @@ describe('a stored visit and who opens the wizard', () => {
     expect(result.current.restore.unanswered).toBe(true);
   });
 
+  it('makes a visit a guest’s own once every chair of the lapsed one is replaced', async () => {
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, KARI);
+    const result = await settle({});
+    const [chair] = result.current.state.people;
+    act(() => result.current.people.choosePeople([chair], false));
+    act(() => result.current.dispatch({ type: 'toggleServiceFor', index: 0, service: SMALL }));
+    expect(drafts.takeDraft()?.owner).toBe(KARI);
+
+    act(() => result.current.people.choosePeople([{ key: 'guest:9' }], true));
+    act(() => result.current.pickService(KIDS));
+    const draft = drafts.takeDraft();
+    expect(draft?.items).toHaveLength(1);
+    expect(draft?.owner).toBeUndefined();
+  });
+
   it('hides an account’s confirmation while nobody is known, and has it back on their next load', async () => {
     stubApi();
     attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, KARI);
