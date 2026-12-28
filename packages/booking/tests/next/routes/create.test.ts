@@ -172,6 +172,12 @@ describe('POST /api/booking/create', () => {
     );
   });
 
+  it('refuses an address longer than Medal stores', async () => {
+    const email = `kari@${'a.'.repeat(200)}no`;
+    const response = await POST(nonceRequest({ contact: { phone: '40000000', email } }));
+    expect(response.status).toBe(400);
+  });
+
   it('still books when no address was given, because the field is optional', async () => {
     const response = await POST(nonceRequest({ contact: { phone: '40000000', email: '  ' } }));
 

@@ -4061,7 +4061,7 @@ export interface components {
     PortalVippsStartInput: {
       /** @description An `https` URL under one of the workspace's own sites. */
       return_url: string;
-      /** @description An opaque per-attempt value the site's server keeps in the customer's browser and sends again on `verifyPortalVippsLink`, so a `confirm_email` link can only be confirmed in the browser that started the login. */
+      /** @description An opaque per-attempt value the site's server keeps in the customer's browser and sends again on `exchangePortalVipps` or `verifyPortalVippsLink`, so the login can only be finished in the browser that started it. */
       browser_binding?: string;
       locale?: components["schemas"]["PortalLocale"];
     };
@@ -4080,6 +4080,8 @@ export interface components {
     PortalVippsExchangeInput: {
       /** @description The single-use grant the callback appended to your return URL. */
       grant: string;
+      /** @description The value sent as `browser_binding` when this login started, read back from the customer's cookie. Strongly recommended: the grant is then exchangeable only for the browser that started the login. A value that does not match is `404 GRANT_NOT_FOUND` and uses the grant up. */
+      browser_binding?: string;
     };
     /** @description A portal session minted from a Vipps login. */
     PortalVippsSession: {

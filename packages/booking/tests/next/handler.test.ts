@@ -186,6 +186,20 @@ describe('createBookingHandler — everything else', () => {
     expect(rateLimit).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['login/verify', 'email/start'])(
+    'answers a limited portal/%s as the portal’s own throttling, which its forms read',
+    async (path) => {
+      const { handler } = handlerWith({ rateLimit: async () => true });
+      const limited = await handler.POST(post(`/api/portal/${path}`, {}));
+      expect(limited.status).toBe(429);
+      expect(await limited.json()).toEqual({
+        ok: false,
+        reason: 'throttled',
+        error: 'rateLimited',
+      });
+    }
+  );
+
   it('dispatches on the configured prefixes, not hard-coded ones', async () => {
     const config = {
       ...testRuntime().config,

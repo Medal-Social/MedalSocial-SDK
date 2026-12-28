@@ -60,6 +60,7 @@ function failed(status: number, code: string, message = `${code} from the engine
 // secret scanners, and this one is synthetic.
 const API_KEY = ['test', 'api', 'key', 'not', 'real'].join('-');
 const RETURN_URL = 'https://salong.example/min-side/vipps';
+const BINDING = ['bind', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklm'].join('');
 const GRANT = 'grant-opaque-value-1234567890';
 // Built, not written out: a 43-char base64url literal reads as a leaked credential to
 // secret scanners (DeepSource), and this one is synthetic.
@@ -93,7 +94,6 @@ describe('startVippsLogin', () => {
   });
 
   it('sends this browser’s binding, and keeps it out of anything it throws', async () => {
-    const BINDING = ['bind', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklm'].join('');
     const fetchMock = ok({ authorize_url: 'https://api.vipps.no/authorize?x=1' });
 
     await startVippsLogin({ returnUrl: RETURN_URL, browserBinding: BINDING });
@@ -206,7 +206,7 @@ describe('exchangeVippsGrant', () => {
   it("posts the grant and hands back the token and expiry in the seam's own shape", async () => {
     const fetchMock = ok({ session_token: TOKEN, expires_at: 1234, contact: { id: 'x' } });
 
-    await expect(exchangeVippsGrant(GRANT)).resolves.toEqual({
+    await expect(exchangeVippsGrant(GRANT, BINDING)).resolves.toEqual({
       sessionToken: TOKEN,
       expiresAt: 1234,
     });
@@ -215,19 +215,19 @@ describe('exchangeVippsGrant', () => {
     expect(url).toBe('https://medal.test/api/v1/portal/vipps/exchange');
     expect(init.method).toBe('POST');
     expect(header(init, 'authorization')).toBe(`Bearer ${API_KEY}`);
-    expect(JSON.parse(String(init.body))).toEqual({ grant: GRANT });
+    expect(JSON.parse(String(init.body))).toEqual({ grant: GRANT, browser_binding: BINDING });
   });
 
   it('answers null — not an error — to 404 GRANT_NOT_FOUND', async () => {
     failed(404, 'GRANT_NOT_FOUND', 'No such grant');
 
-    await expect(exchangeVippsGrant(GRANT)).resolves.toBeNull();
+    await expect(exchangeVippsGrant(GRANT, BINDING)).resolves.toBeNull();
   });
 
   it('does not read any other 404 as an unknown grant', async () => {
     failed(404, 'NOT_FOUND', 'No such route');
 
-    await expect(exchangeVippsGrant(GRANT)).rejects.toMatchObject({
+    await expect(exchangeVippsGrant(GRANT, BINDING)).rejects.toMatchObject({
       status: 404,
       code: 'NOT_FOUND',
     });
@@ -235,20 +235,20 @@ describe('exchangeVippsGrant', () => {
 
   it('spends the grant exactly once — a 503 is not retried into GRANT_NOT_FOUND', async () => {
     const fetchMock = failed(503, 'UNAVAILABLE');
-    await expect(exchangeVippsGrant(GRANT)).rejects.toBeInstanceOf(MedalApiError);
+    await expect(exchangeVippsGrant(GRANT, BINDING)).rejects.toBeInstanceOf(MedalApiError);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('turns 429 into PortalThrottledError', async () => {
     failed(429, 'RATE_LIMITED');
 
-    await expect(exchangeVippsGrant(GRANT)).rejects.toBeInstanceOf(PortalThrottledError);
+    await expect(exchangeVippsGrant(GRANT, BINDING)).rejects.toBeInstanceOf(PortalThrottledError);
   });
 
   it('rethrows anything else', async () => {
     failed(502, 'UPSTREAM_ERROR');
 
-    await expect(exchangeVippsGrant(GRANT)).rejects.toMatchObject({
+    await expect(exchangeVippsGrant(GRANT, BINDING)).rejects.toMatchObject({
       status: 502,
       code: 'UPSTREAM_ERROR',
     });
@@ -257,13 +257,13 @@ describe('exchangeVippsGrant', () => {
   it('refuses a 200 without a token or expiry instead of returning half a session', async () => {
     ok({ session_token: TOKEN });
 
-    await expect(exchangeVippsGrant(GRANT)).rejects.toBeInstanceOf(MedalApiError);
+    await expect(exchangeVippsGrant(GRANT, BINDING)).rejects.toBeInstanceOf(MedalApiError);
   });
 
   it('treats a legacy bare body without `data` as a failure, not a session', async () => {
     stubFetch({ session_token: TOKEN, expires_at: 1234 });
 
-    await expect(exchangeVippsGrant(GRANT)).rejects.toBeInstanceOf(MedalApiError);
+    await expect(exchangeVippsGrant(GRANT, BINDING)).rejects.toBeInstanceOf(MedalApiError);
   });
 });
 
@@ -289,7 +289,7 @@ describe('secret redaction', () => {
     const failure = new TypeError(`fetch failed for grant ${GRANT}`, { cause: root });
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(failure));
 
-    const error = await thrownBy(() => exchangeVippsGrant(GRANT));
+    const error = await thrownBy(() => exchangeVippsGrant(GRANT, BINDING));
 
     // Exchange goes through the SDK, which wraps a transport failure in
     // `MedalNetworkError` with the original as its `cause`; the scrub follows
@@ -309,7 +309,7 @@ describe('secret redaction', () => {
     // that quotes the body may carry it.
     ok({ session_token: TOKEN, expires_at: `${TOKEN}` });
 
-    const error = await thrownBy(() => exchangeVippsGrant(GRANT));
+    const error = await thrownBy(() => exchangeVippsGrant(GRANT, BINDING));
 
     const text = everyString(error);
     expect(text).not.toContain(TOKEN);
@@ -331,7 +331,7 @@ describe('secret redaction', () => {
   it('keeps a redacted MedalApiError as the same instance, status and code', async () => {
     stubFetch({ error: { code: `GRANT_GONE_${GRANT}`, message: `grant ${GRANT} is gone` } }, 410);
 
-    const error = await thrownBy(() => exchangeVippsGrant(GRANT));
+    const error = await thrownBy(() => exchangeVippsGrant(GRANT, BINDING));
 
     expect(error).toBeInstanceOf(MedalApiError);
     expect((error as MedalApiError).status).toBe(410);
@@ -341,7 +341,6 @@ describe('secret redaction', () => {
 
 describe('verifyVippsLink (SP10)', () => {
   const LINK = ['link', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklm'].join('');
-  const BINDING = ['bind', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklm'].join('');
 
   it('posts the link, the code and the binding, and answers with the session', async () => {
     const fetchMock = ok({ session_token: TOKEN, expires_at: 1234 });

@@ -1,3 +1,4 @@
+import { mayOwnRecord } from './account-marker';
 import type { BookingAdClick } from './ad-click';
 import type { BookingAdSource } from './ad-source';
 import type { WizardItem, WizardState } from './machine';
@@ -37,7 +38,9 @@ import type { BookingSubmission } from './types';
  * their e-mail, and in the calendar file they are about to download — so this
  * is not a new exposure so much as a shorter-lived copy of an existing one:
  * same origin, same tab, gone when the tab closes. The alternative is losing
- * the appointment's only handle to a refresh.
+ * the appointment's only handle to a refresh. The record carries its `owner`,
+ * so the wizard shows it to nobody but the account that made it, and logging
+ * out of the portal clears it.
  */
 
 /** `<namespace>:booking:attempt`. */
@@ -97,6 +100,10 @@ export interface ConfirmedBooking {
 export interface BookingAttempt {
   nonce: string;
   /**
+   * The account that sent it (`accountMarker`). Absent or `null`: a guest.
+   */
+  owner?: string | null;
+  /**
    * The ad click a released submission carried (`releasePending`), `null` for
    * none. Kept with the nonce: the resend after the login goes under the same
    * key, and Medal refuses a key with another body.
@@ -104,6 +111,8 @@ export interface BookingAttempt {
   adClick?: BookingAdClick | null;
   /** The ad source a released submission carried, `null` for none. Kept for the same reason. */
   adSource?: BookingAdSource | null;
+  /** A released submission may be booked, and the visitor has not closed the notice saying so. */
+  unanswered?: true;
   /** Sent, with no answer yet seen. Replayed on the next load. */
   pending?: { submission: BookingSubmission; submitted: SubmittedVisit };
   /** Answered. Kept so a refresh cannot take the manage links with it. */
@@ -112,6 +121,8 @@ export interface BookingAttempt {
     submitted: SubmittedVisit;
     /** The served calendar file (`paths.calendarPath`); absent on older saves. */
     calendarPath?: string | null;
+    /** The address it was booked with (`accountMarker`), `null` for none. */
+    contact?: string | null;
   };
 }
 
@@ -123,17 +134,26 @@ interface StoredAttempt extends BookingAttempt {
 export interface AttemptStore {
   readonly ATTEMPT_STORAGE_KEY: string;
   readAttempt(): BookingAttempt;
-  rememberPending(attempt: BookingAttempt, pending: NonNullable<BookingAttempt['pending']>): void;
+  rememberPending(
+    attempt: BookingAttempt,
+    pending: NonNullable<BookingAttempt['pending']>,
+    owner?: string | null
+  ): void;
   rememberConfirmed(
     attempt: BookingAttempt,
-    confirmed: NonNullable<BookingAttempt['confirmed']>
+    confirmed: NonNullable<BookingAttempt['confirmed']>,
+    owner?: string | null
   ): void;
   releasePending(
     attempt: BookingAttempt,
     adClick?: BookingAdClick | null,
-    adSource?: BookingAdSource | null
+    adSource?: BookingAdSource | null,
+    unanswered?: boolean
   ): void;
-  clearAttempt(): void;
+  /** The visitor closed the notice about an unanswered visit. */
+  dismissUnanswered(): void;
+  /** Drop it all; `unanswered` keeps the notice about an earlier visit, under a new nonce. */
+  clearAttempt(unanswered?: boolean): void;
 }
 
 /** The attempt store under `<namespace>:booking:attempt`. */
@@ -196,9 +216,19 @@ export function createAttemptStore(namespace: string): AttemptStore {
    * response is a body that is not there when the response never comes. */
   function rememberPending(
     attempt: BookingAttempt,
-    pending: NonNullable<BookingAttempt['pending']>
+    pending: NonNullable<BookingAttempt['pending']>,
+    owner: string | null = null
   ): void {
-    write({ nonce: attempt.nonce, pending });
+    const before = readStored();
+    write({
+      nonce: attempt.nonce,
+      ...(owner === null ? {} : { owner }),
+      // An earlier visit of theirs may still be booked: only an answer or the visitor ends that.
+      ...(before?.unanswered && mayOwnRecord(before.owner ?? null, owner)
+        ? { unanswered: true }
+        : {}),
+      pending,
+    });
   }
 
   /**
@@ -211,9 +241,10 @@ export function createAttemptStore(namespace: string): AttemptStore {
    */
   function rememberConfirmed(
     attempt: BookingAttempt,
-    confirmed: NonNullable<BookingAttempt['confirmed']>
+    confirmed: NonNullable<BookingAttempt['confirmed']>,
+    owner: string | null = null
   ): void {
-    write({ nonce: attempt.nonce, confirmed });
+    write({ nonce: attempt.nonce, ...(owner === null ? {} : { owner }), confirmed });
   }
 
   /**
@@ -230,9 +261,21 @@ export function createAttemptStore(namespace: string): AttemptStore {
   function releasePending(
     attempt: BookingAttempt,
     adClick: BookingAdClick | null = null,
-    adSource: BookingAdSource | null = null
+    adSource: BookingAdSource | null = null,
+    unanswered = false
   ): void {
-    write({ nonce: attempt.nonce, adClick, adSource });
+    write({ nonce: attempt.nonce, adClick, adSource, ...(unanswered ? notice() : {}) });
+  }
+
+  /** The «may be booked» flag, with whose visit it is about. */
+  function notice(): Pick<BookingAttempt, 'owner' | 'unanswered'> {
+    const owner = readStored()?.owner;
+    return { ...(owner ? { owner } : {}), unanswered: true };
+  }
+
+  function dismissUnanswered(): void {
+    const { unanswered: _closed, ...attempt } = readAttempt();
+    write(attempt);
   }
 
   /**
@@ -244,13 +287,15 @@ export function createAttemptStore(namespace: string): AttemptStore {
    * load would resend a submission that has already been answered — with a
    * «Bekreft time» nobody pressed.
    */
-  function clearAttempt(): void {
+  function clearAttempt(unanswered = false): void {
     if (typeof window === 'undefined') return;
+    const kept = unanswered ? notice() : null;
     try {
       window.sessionStorage.removeItem(STORAGE_KEY);
     } catch {
       // Nothing to do, and nothing worth failing a booking over.
     }
+    if (kept !== null) write({ nonce: crypto.randomUUID(), ...kept });
   }
 
   return {
@@ -259,6 +304,7 @@ export function createAttemptStore(namespace: string): AttemptStore {
     rememberPending,
     rememberConfirmed,
     releasePending,
+    dismissUnanswered,
     clearAttempt,
   };
 }

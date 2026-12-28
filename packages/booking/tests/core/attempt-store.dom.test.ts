@@ -46,6 +46,21 @@ describe('createAttemptStore', () => {
     });
   });
 
+  it('keeps whose visit the notice is about, and shows it to nobody else’s booking', () => {
+    const pending = { submission: SUBMISSION, submitted: SUBMITTED };
+    store.rememberPending(store.readAttempt(), pending, 'kari');
+    store.releasePending(store.readAttempt(), null, null, true);
+    expect(store.readAttempt()).toMatchObject({ owner: 'kari', unanswered: true });
+    store.clearAttempt(true);
+    expect(store.readAttempt()).toMatchObject({ owner: 'kari', unanswered: true });
+
+    store.rememberPending(store.readAttempt(), pending, 'kari');
+    expect(store.readAttempt().unanswered).toBe(true);
+    store.rememberPending(store.readAttempt(), pending, 'ola');
+    expect(store.readAttempt()).toMatchObject({ owner: 'ola' });
+    expect(store.readAttempt().unanswered).toBeUndefined();
+  });
+
   it('drops a pending submission but keeps its nonce on releasePending', () => {
     const attempt = store.readAttempt();
     store.rememberPending(attempt, { submission: SUBMISSION, submitted: SUBMITTED });

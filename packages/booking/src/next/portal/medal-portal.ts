@@ -584,19 +584,24 @@ export function createPortalSeam(medal: Seam, options: PortalSeamOptions) {
    * failure or a serialiser can quote either.
    */
   async function exchangeVippsGrant(
-    grant: string
+    grant: string,
+    browserBinding: string
   ): Promise<{ sessionToken: string; expiresAt: number } | null> {
     const path = '/api/v1/portal/vipps/exchange';
     let token = '';
     const secrets = (): Secret[] => [
       { value: grant, label: '<grant>' },
+      { value: browserBinding, label: '<binding>' },
       { value: token, label: REDACTED },
       ...apiKeySecret(),
     ];
     return withVippsSecrets(secrets, async () => {
       let data: unknown;
       try {
-        data = unwrap(await quickPortal().login.vipps.exchange({ grant }), path);
+        data = unwrap(
+          await quickPortal().login.vipps.exchange({ grant, browser_binding: browserBinding }),
+          path
+        );
       } catch (error) {
         if (error instanceof MedalApiError && error.code === 'GRANT_NOT_FOUND') return null;
         if (isThrottled(error)) throw new PortalThrottledError();

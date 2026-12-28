@@ -21,12 +21,18 @@ import { createPortalNextPath } from '../core/portal/next-path';
 import { createVippsLinkCookies } from '../core/portal/vipps-link';
 import { type Catalogue, createCatalogue } from './catalogue';
 import { createMedalSeam, type MedalSeam } from './medal';
-import type { BookingLogger, BookingServerOptions, PortalMessages } from './options';
+import type {
+  BookingLogger,
+  BookingRateLimit,
+  BookingServerOptions,
+  PortalMessages,
+} from './options';
 import { DEFAULT_PORTAL_MESSAGES, SILENT_LOGGER } from './options';
 import { createGuardian } from './portal/guardian';
 import { createPortalSeam, type PortalSeam } from './portal/medal-portal';
 import { createPortalSession, type PortalSession } from './portal/session';
 import { createVippsFlash, type VippsFlash } from './portal/vipps-flash';
+import { resolveRateLimit } from './rate-limit';
 import { createSeed, type Seed } from './seed';
 
 export interface BookingRuntime {
@@ -55,6 +61,8 @@ export interface BookingRuntime {
     vippsLinkReturn: string;
   };
   messages: PortalMessages;
+  /** The site's limiter or the default one; `null` for none. */
+  rateLimit: BookingRateLimit | null;
   /** The site's canonical origin, for a request that names none. */
   baseUrl(): string | undefined;
 }
@@ -114,6 +122,7 @@ export function createBookingRuntime(
       vippsLinkReturn: options.portal?.vippsLinkReturnPath ?? `${portalBase}/vipps/link`,
     },
     messages,
+    rateLimit: overrides.rateLimit ?? resolveRateLimit(options, options.logger ?? console),
     baseUrl:
       overrides.baseUrl ??
       (() => {

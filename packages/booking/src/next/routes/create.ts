@@ -14,7 +14,7 @@ import { after, NextResponse } from 'next/server';
 import { adClickOf } from '../../core/ad-click';
 import { adSourceOf } from '../../core/ad-source';
 import { marketingConsent } from '../../core/consent';
-import { EMAIL_SHAPE } from '../../core/email';
+import { isEmailAddress } from '../../core/email';
 import type { BookingSlotDto } from '../../core/types';
 import { visitKeyOfIds } from '../../core/visit';
 import { type CreateBookingBody, MedalConfigError } from '../medal';
@@ -257,9 +257,9 @@ function toMedalBody(
   // same shape at the field; this is the boundary saying it again, because the
   // route is reachable without the wizard and «booked but unreachable» is not a
   // state worth being able to create.
-  // `EMAIL_SHAPE` is the same loose shape «Bekreft» checks (`core/email`).
+  // `isEmailAddress` is the same loose rule «Bekreft» checks (`core/email`).
   const email = blankToUndefined(body.contact?.email);
-  if (email !== undefined && !EMAIL_SHAPE.test(email)) {
+  if (email !== undefined && !isEmailAddress(email)) {
     return { error: invalid('contact.email is not a valid address') };
   }
   // `details.emailRequired`: the business confirms and reminds by e-mail only,

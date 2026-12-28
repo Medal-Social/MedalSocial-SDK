@@ -26,6 +26,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { accountMarker, mayOwnRecord, ownsRecord, UNREAD_ACCOUNT } from '../core/account-marker';
 import { adClickOf, type BookingAdClick } from '../core/ad-click';
 import { adSourceOf, type BookingAdSource } from '../core/ad-source';
 import type { AgeRange } from '../core/age';
@@ -169,6 +170,18 @@ function draftItem(item: WizardItem, idOnly = false): WizardDraftItem {
     bookedForBirthYear: saved ? null : (item.bookedForBirthYear ?? null),
     adult: item.adult === true,
     personId: item.bookedForPersonId ?? null,
+  };
+}
+
+/** A draft with no typed name or birth year in it: whoever is looking may be somebody else. */
+function namelessDraft(draft: WizardDraft): WizardDraft {
+  return {
+    ...draft,
+    items: draft.items.map((item) => ({
+      ...item,
+      bookedForName: null,
+      bookedForBirthYear: null,
+    })),
   };
 }
 
@@ -599,11 +612,20 @@ export function useBooking(options: UseBookingOptions) {
   const [arrivalExpired, setArrivalExpired] = useState(false);
   /** The gate is back because the session ran out — until the next login. */
   const [sessionLost, setSessionLost] = useState(false);
+  /** An earlier visit was sent, never answered, and is not this visitor's to re-send. */
+  const [notice, setNotice] = useState<{ owner: string | null } | null>(null);
   const arrivedAsNow = arrivalExpired ? null : arrivedAs;
   // A login decides who the parent is, even one whose profile read failed:
   // falling back to who ARRIVED would hand account B the family and
   // details of account A, whose seats `signIn` has just let go.
   const guardian = signedIn === null ? arrivedAsNow : signedIn.guardian;
+  /** Whose the tab's stored records are; `null` for a guest. */
+  const account =
+    guardian?.account ??
+    accountMarker(guardian?.email) ??
+    (signedIn !== null || arrivedAsNow !== null ? UNREAD_ACCOUNT : null);
+  /** Whose visit is on the screen since their session ran out: its draft stays theirs. */
+  const lapsed = useRef<string | null>(null);
 
   // The link, read ONCE, in the initialisers: a prefill that re-applied later
   // would answer questions the visitor has since changed their mind about.
@@ -934,7 +956,7 @@ export function useBooking(options: UseBookingOptions) {
 
   // The child's name a «book again» tap stashed for this tab, taken once.
   const applyRebookWho = () => {
-    const who = kit.rebook.takeRebookWho();
+    const who = kit.rebook.takeRebookWho(account);
     if (who === null) return;
     rebookLink.current = { ...(rebookLink.current ?? {}), who };
     // A known parent: seat THEIR child by id, for a name exactly one child has.
@@ -1231,6 +1253,49 @@ export function useBooking(options: UseBookingOptions) {
   /** What the mount effect restores, in order; the replay when it started one. */
   function restoreFromStorage(): Promise<void> | null {
     let stored = kit.attempts.readAttempt();
+    const owner = stored.owner ?? null;
+    // Another account's visit — or an account's, now that nobody is logged in
+    // — is neither shown nor re-sent.
+    if (!ownsRecord(owner, account)) {
+      // With either side unknown it may still be this visitor's own.
+      const unsure = mayOwnRecord(owner, account);
+      const sent = stored.pending;
+      if (sent !== undefined) {
+        // It keeps its nonce only, as on `accountRequired`: the same parent's
+        // resend must meet it.
+        const { adClick, adSource } = sent.submission;
+        kit.attempts.releasePending(stored, adClick ?? null, adSource ?? null, true);
+        stored = kit.attempts.readAttempt();
+        // Probably the same person, whose session ran out or began between two
+        // loads: the same hour with no name on the screen, and the login again
+        // where booking needs one. A link they just followed comes first.
+        if (unsure && !linked) {
+          kit.rebook.takeRebookWho(account);
+          setAttempt(stored);
+          setNotice({ owner });
+          // Still that account's: the next login must not claim it as a guest's.
+          lapsed.current = owner;
+          rebuildSubmitted(sent.submitted, true);
+          if (account === null && config.account.required && options.loginOffered !== false) {
+            setSessionLost(true);
+          }
+          return null;
+        }
+      } else if (stored.confirmed !== undefined) {
+        // A login as the address it was booked with has it back. Otherwise it
+        // is hidden but kept while unsure: it may be the only copy of the
+        // manage links.
+        const address = accountMarker(guardian?.email);
+        if (address !== null && stored.confirmed.contact === address) {
+          kit.attempts.rememberConfirmed(stored, stored.confirmed, account);
+        } else if (unsure) stored = { nonce: crypto.randomUUID() };
+        else {
+          kit.attempts.clearAttempt();
+          stored = kit.attempts.readAttempt();
+        }
+      }
+    }
+    if (stored.unanswered) setNotice({ owner: stored.owner ?? null });
     // A fresh link beats a remembered confirmation (not a pending attempt).
     if (linked && stored.confirmed !== undefined && stored.pending === undefined) {
       kit.attempts.clearAttempt();
@@ -1254,7 +1319,16 @@ export function useBooking(options: UseBookingOptions) {
       // Nothing owed an answer: the one moment a Vipps round trip gets its draft back.
       if (resuming) {
         const draft = kit.drafts.takeDraft();
-        if (draft !== null) restoreDraft(draft);
+        // A guest's draft is claimed by the login it waited for.
+        if (draft === null) return null;
+        const owner = draft.owner ?? null;
+        if (owner === null || ownsRecord(owner, account)) restoreDraft(draft);
+        else if (mayOwnRecord(owner, account)) {
+          // A login cancelled over an expired session: the hour, still that
+          // account's, with no name on the screen.
+          lapsed.current = owner;
+          restoreDraft(namelessDraft(draft));
+        }
       }
       return null;
     }
@@ -1275,7 +1349,9 @@ export function useBooking(options: UseBookingOptions) {
       kit.drafts.clearDraft();
       return;
     }
+    const owner = account ?? lapsed.current;
     kit.drafts.stashDraft({
+      ...(owner === null ? {} : { owner }),
       // Nobody logged in — the session ran out under the gate — and a line
       // still naming a saved child: kept by its id ALONE. The login the draft
       // waits for decides: that parent's child is reseated by id, anybody
@@ -1300,6 +1376,7 @@ export function useBooking(options: UseBookingOptions) {
     kit,
     confirmed,
     guardian,
+    account,
     state.items,
     state.people,
     state.resourceId,
@@ -2036,9 +2113,12 @@ export function useBooking(options: UseBookingOptions) {
     const current = attempt ?? kit.attempts.readAttempt();
     if (attempt === null) setAttempt(current);
     // Written before the request leaves: the body must be there if the answer is not.
-    kit.attempts.rememberPending(current, { submission, submitted });
+    kit.attempts.rememberPending(current, { submission, submitted }, account);
     setPendingAttempt({ submission, submitted });
-    if (sendOptions?.replay !== true && sendOptions?.pending !== true) rebookLink.current = null;
+    // Until a confirmation: a refusal can be the earlier visit holding the hour.
+    const warned = kit.attempts.readAttempt().unanswered === true;
+    const resent = sendOptions?.replay === true || sendOptions?.pending === true;
+    if (!resent) rebookLink.current = null;
     try {
       const response = await fetch(`${api}/create`, {
         method: 'POST',
@@ -2055,7 +2135,13 @@ export function useBooking(options: UseBookingOptions) {
 
       if (!response.ok) {
         // `upstreamError` is «we still do not know»: the attempt survives it.
-        const definite = payload?.error !== undefined && payload.error !== 'upstreamError';
+        // So does a 429 on a resend: an earlier try may have booked. On a first
+        // try nothing has, and the visitor may change it before the next.
+        const limited = response.status === 429;
+        const firstLimited = limited && !resent;
+        const definite =
+          firstLimited ||
+          (!limited && payload?.error !== undefined && payload.error !== 'upstreamError');
         // `account.required` and the session gone: the login again, not an
         // error. Nothing else moves — the wizard keeps the hour, and «Bekreft»
         // turns back into the login over it.
@@ -2066,13 +2152,14 @@ export function useBooking(options: UseBookingOptions) {
           // lost, and the same parent's resend after the login — same nonce,
           // same visit — derives the same key and meets it rather than booking
           // twice. The body is not kept: whoever logs in next is asked again.
-          if (sessionGone) {
+          if (sessionGone || firstLimited) {
             kit.attempts.releasePending(
               current,
               submission.adClick ?? null,
-              submission.adSource ?? null
+              submission.adSource ?? null,
+              warned || resent
             );
-          } else kit.attempts.clearAttempt();
+          } else kit.attempts.clearAttempt(warned);
           setPendingAttempt(null);
         }
         // A RESUMED replay (or the resend of one while a link waits) has no
@@ -2081,6 +2168,8 @@ export function useBooking(options: UseBookingOptions) {
           sendOptions?.replay === true ||
           (sendOptions?.pending === true && rebookLink.current !== null);
         if (sessionGone) {
+          if (resent) setNotice({ owner: account });
+          lapsed.current = account;
           setSignedIn(null);
           setArrivalExpired(true);
           setSessionLost(true);
@@ -2092,9 +2181,7 @@ export function useBooking(options: UseBookingOptions) {
           // it SENT is rebuilt under the gate — the one whose key a resend
           // after the login has to meet. Any other send is the machine's own.
           if (options.loginOffered !== false) {
-            if (sendOptions?.replay === true || sendOptions?.pending === true) {
-              rebuildSubmitted(submitted);
-            }
+            if (resent) rebuildSubmitted(submitted);
             return;
           }
         }
@@ -2152,14 +2239,14 @@ export function useBooking(options: UseBookingOptions) {
           setFetchedNextAvailable((previous) =>
             previous !== null && lost.has(previous.key) ? null : previous
           );
-          kit.attempts.clearAttempt();
+          kit.attempts.clearAttempt(warned);
           dispatch({ type: 'slotTaken' });
           return;
         }
-        if (payload?.error !== undefined && payload.error !== 'upstreamError') {
-          kit.attempts.clearAttempt();
-        }
-        dispatch({ type: 'submitFailed', error: asSubmitFailure(payload?.error) });
+        dispatch({
+          type: 'submitFailed',
+          error: firstLimited ? 'conflict' : asSubmitFailure(payload?.error),
+        });
         return;
       }
 
@@ -2180,12 +2267,18 @@ export function useBooking(options: UseBookingOptions) {
         ? kit.paths.calendarPath(tokens)
         : null;
       setConfirmed({ bookings: confirmedBookings, submitted, calendarPath });
+      setNotice(null);
       // Kept, not cleared, so a refresh cannot take the manage links with it.
-      kit.attempts.rememberConfirmed(current, {
-        bookings: confirmedBookings,
-        submitted,
-        calendarPath,
-      });
+      kit.attempts.rememberConfirmed(
+        current,
+        {
+          bookings: confirmedBookings,
+          submitted,
+          calendarPath,
+          contact: accountMarker(submission.contact.email),
+        },
+        account
+      );
       setPendingAttempt(null);
     } catch {
       dispatch({ type: 'submitFailed', error: 'upstreamError' });
@@ -2198,11 +2291,11 @@ export function useBooking(options: UseBookingOptions) {
    * The visit a refused replay sent, back in the machine as a draft would be
    * — the hour on «Bekreft» — in place of the link that was waiting on it.
    */
-  function rebuildSubmitted(submitted: SubmittedVisit) {
+  function rebuildSubmitted(submitted: SubmittedVisit, nameless = false) {
     rebookLink.current = null;
     const { items, resourceIds } = submitted;
     // Nobody is logged in now: a saved child goes back by id alone (`draftItem`).
-    restoreDraft({
+    const draft: WizardDraft = {
       items: items.map((item) => draftItem(item, true)),
       resourceId: null,
       partyMode: submitted.partyMode,
@@ -2213,12 +2306,14 @@ export function useBooking(options: UseBookingOptions) {
           ? (resourceIds as string[])
           : null,
       savedAt: Date.now(),
-    });
+    };
+    restoreDraft(nameless ? namelessDraft(draft) : draft);
   }
 
   /** «Book again» on the confirmation: a clean wizard with a fresh attempt. */
   function startOver() {
     kit.attempts.clearAttempt();
+    lapsed.current = null;
     setAttempt(kit.attempts.readAttempt());
     setPendingAttempt(null);
     // The openings were read before the booking just made: drop them.
@@ -2358,6 +2453,8 @@ export function useBooking(options: UseBookingOptions) {
     const stays = (key: string) =>
       people.includes(state.people.find((p) => p.key === key) as WizardPerson);
     setKeptSeats((current) => current.filter(stays));
+    // Every chair replaced: a new visit, no longer the lapsed account's.
+    if (!state.people.some((person) => stays(person.key))) lapsed.current = null;
     const waiting = [...(awaitingIds.current ?? [])].filter(([key]) => stays(key));
     awaitingIds.current = waiting.length > 0 ? new Map(waiting) : null;
     dispatch({
@@ -2477,6 +2574,12 @@ export function useBooking(options: UseBookingOptions) {
       shape: restoreShape,
       linked,
       resuming,
+      /** A visit from before the login changed may be booked: say so. */
+      unanswered: notice !== null && mayOwnRecord(notice.owner, account),
+      dismissUnanswered: () => {
+        kit.attempts.dismissUnanswered();
+        setNotice(null);
+      },
     },
   };
 }

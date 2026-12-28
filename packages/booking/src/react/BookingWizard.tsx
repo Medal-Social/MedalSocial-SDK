@@ -484,6 +484,24 @@ function BookingWizardShell(props: BookingWizardProps) {
           onGo={(step) => booking.dispatch({ type: 'goToStep', step })}
         />
 
+        {restore.unanswered && (
+          <div
+            role="alert"
+            data-testid="wizard-unanswered"
+            className="flex items-start gap-1 rounded-lg border border-destructive/40 bg-destructive/10 text-sm"
+          >
+            <p className="flex-1 px-5 py-3">{labels['wizard.unanswered']}</p>
+            <button
+              type="button"
+              aria-label={labelText(labels['wizard.alert.dismiss'])}
+              className="shrink-0 rounded-md p-3 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={restore.dismissUnanswered}
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+        )}
+
         {/* The machine's error, on the steps that have nowhere else to put it.
             Over the page, not in its flow: it arrives after a tap, and above
             the step it would push the step down under the finger. `bottom-24`
