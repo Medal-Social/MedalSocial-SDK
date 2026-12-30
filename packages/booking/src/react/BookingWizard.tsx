@@ -118,10 +118,10 @@ export interface BookingWizardProps extends BookingOverrides {
   /** A monitoring tap: the step the visitor is on, and a submission's outcome. */
   onEvent?: (event: BookingWizardEvent) => void;
   /**
-   * The site's own content under the confirmation, such as a link to an app.
-   * Drawn once the booking is confirmed, also when the page is refreshed.
+   * The site's own content on the confirmation, such as a link to an app:
+   * right under the calendar buttons. Drawn also when the page is refreshed.
    */
-  renderAfterConfirmation?: (visit: ConfirmedVisitInfo) => ReactNode;
+  confirmationExtra?: (visit: ConfirmedVisitInfo) => ReactNode;
   /**
    * The Google Ads click this visitor arrived with (`gclid`, `gbraid` or
    * `wbraid`), asked for when the booking is sent. Answer `null` until the
@@ -136,7 +136,7 @@ export interface BookingWizardProps extends BookingOverrides {
   adSource?: Parameters<typeof useBooking>[0]['adSource'];
 }
 
-/** What `renderAfterConfirmation` is told about the visit just booked. */
+/** What `confirmationExtra` is told about the visit just booked. */
 export interface ConfirmedVisitInfo {
   /**
    * The address the visit was booked with. `null` when none was given, and
@@ -453,10 +453,12 @@ function BookingWizardShell(props: BookingWizardProps) {
 
   if (confirmed !== null) {
     return shell(
-      <>
-        <ConfirmationStep booking={booking} resolved={resolved} siteUrl={props.siteUrl} />
-        {props.renderAfterConfirmation?.({ email: state.contact.email.trim() || null })}
-      </>
+      <ConfirmationStep
+        booking={booking}
+        resolved={resolved}
+        siteUrl={props.siteUrl}
+        extra={props.confirmationExtra?.({ email: state.contact.email.trim() || null })}
+      />
     );
   }
 
@@ -1046,7 +1048,12 @@ function AccountGate({
   );
 }
 
-function ConfirmationStep({ booking, resolved, siteUrl }: StepProps & { siteUrl?: string }) {
+function ConfirmationStep({
+  booking,
+  resolved,
+  siteUrl,
+  extra,
+}: StepProps & { siteUrl?: string; extra?: ReactNode }) {
   const { kit } = booking;
   // Read once, so «today» cannot become «tomorrow» halfway down the card.
   const [now] = useState(() => Date.now());
@@ -1088,6 +1095,7 @@ function ConfirmationStep({ booking, resolved, siteUrl }: StepProps & { siteUrl?
             freeChangeUntilTs: freeUntil !== null && freeUntil > now ? freeUntil : null,
           }
         : {})}
+      afterActions={extra}
       onStartOver={booking.startOver}
       now={now}
       format={kit.format}

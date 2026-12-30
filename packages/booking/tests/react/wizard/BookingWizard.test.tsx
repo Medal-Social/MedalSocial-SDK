@@ -1278,10 +1278,10 @@ describe('BookingWizard submission', () => {
     expect(submitted.items).toHaveLength(1);
   });
 
-  it('tells the site’s own content under the confirmation which address was booked with', async () => {
+  it('tells the site’s own content on the confirmation which address was booked with', async () => {
     stubApi(OPEN_AT_ONE);
     const user = userEvent.setup();
-    renderWizard({ renderAfterConfirmation: ({ email }) => <p>Log in with {email}</p> });
+    renderWizard({ confirmationExtra: ({ email }) => <p>Log in with {email}</p> });
 
     await fillIn(user);
     await user.type(screen.getByLabelText('E-post (valgfritt)'), 'kari@example.com');
