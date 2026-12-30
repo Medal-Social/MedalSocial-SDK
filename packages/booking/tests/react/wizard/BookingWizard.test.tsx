@@ -1278,6 +1278,19 @@ describe('BookingWizard submission', () => {
     expect(submitted.items).toHaveLength(1);
   });
 
+  it('tells the site’s own content under the confirmation which address was booked with', async () => {
+    stubApi(OPEN_AT_ONE);
+    const user = userEvent.setup();
+    renderWizard({ renderAfterConfirmation: ({ email }) => <p>Log in with {email}</p> });
+
+    await fillIn(user);
+    await user.type(screen.getByLabelText('E-post (valgfritt)'), 'kari@example.com');
+    expect(screen.queryByText(/Log in with/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Bekreft time/ }));
+
+    expect(await screen.findByText('Log in with kari@example.com')).toBeInTheDocument();
+  });
+
   it('sends the Reserve with Google token it landed with', async () => {
     location.search = '?rwg_token=AJKvS9WeONmW';
     const { bodies } = stubApi(OPEN_AT_ONE);

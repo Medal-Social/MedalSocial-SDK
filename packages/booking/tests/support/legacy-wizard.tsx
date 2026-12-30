@@ -42,6 +42,8 @@ export interface LegacyWizardProps {
   noActions?: boolean;
   /** The monitoring tap. */
   onEvent?: ComponentProps<typeof PackageWizard>['onEvent'];
+  /** The site's own content under the confirmation. */
+  renderAfterConfirmation?: ComponentProps<typeof PackageWizard>['renderAfterConfirmation'];
   /** The site's Google Ads click, asked for when the booking is sent. */
   adClick?: ComponentProps<typeof PackageWizard>['adClick'];
   /** The site's ad source, asked for when a booking is built. */
@@ -95,6 +97,7 @@ export function BookingWizard({
   emailRequired = false,
   noActions = false,
   onEvent,
+  renderAfterConfirmation,
   adClick,
   adSource,
 }: LegacyWizardProps) {
@@ -114,6 +117,7 @@ export function BookingWizard({
       rangeDays={rangeDays}
       guardian={guardian}
       onEvent={onEvent}
+      renderAfterConfirmation={renderAfterConfirmation}
       adClick={adClick}
       adSource={adSource}
     />

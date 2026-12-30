@@ -401,6 +401,20 @@ describe('BookingWizard — the package props', () => {
     expect(onEvent).toHaveBeenCalledWith({ type: 'submit_ok', bookings: 1 });
   });
 
+  it('draws the site’s own content under a confirmation, without an address after a refresh', async () => {
+    stubApi();
+    const renderAfterConfirmation = vi.fn(() => <p>Get the app</p>);
+    attempts.rememberConfirmed(attempts.readAttempt(), {
+      bookings: [{ id: 'bk-1', manageHref: '/bestill/administrer/t1' }],
+      submitted: SUBMITTED(['Theo']),
+    });
+    render(wizard({ renderAfterConfirmation }));
+    const heading = await screen.findByRole('heading', { name: /Timen er bekreftet/ });
+    const own = screen.getByText('Get the app');
+    expect(heading.compareDocumentPosition(own)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(renderAfterConfirmation).toHaveBeenLastCalledWith({ email: null });
+  });
+
   it('gives each line’s calendar entry its own booking id as the UID', async () => {
     stubApi();
     attempts.rememberConfirmed(attempts.readAttempt(), {

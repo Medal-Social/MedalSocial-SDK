@@ -118,6 +118,11 @@ export interface BookingWizardProps extends BookingOverrides {
   /** A monitoring tap: the step the visitor is on, and a submission's outcome. */
   onEvent?: (event: BookingWizardEvent) => void;
   /**
+   * The site's own content under the confirmation, such as a link to an app.
+   * Drawn once the booking is confirmed, also when the page is refreshed.
+   */
+  renderAfterConfirmation?: (visit: ConfirmedVisitInfo) => ReactNode;
+  /**
    * The Google Ads click this visitor arrived with (`gclid`, `gbraid` or
    * `wbraid`), asked for when the booking is sent. Answer `null` until the
    * visitor has agreed to marketing. Sent to Medal Social with the booking.
@@ -129,6 +134,15 @@ export interface BookingWizardProps extends BookingOverrides {
    * cookie, so no consent is needed. Sent to Medal Social with the booking.
    */
   adSource?: Parameters<typeof useBooking>[0]['adSource'];
+}
+
+/** What `renderAfterConfirmation` is told about the visit just booked. */
+export interface ConfirmedVisitInfo {
+  /**
+   * The address the visit was booked with. `null` when none was given, and
+   * after a refresh: the browser never keeps it.
+   */
+  email: string | null;
 }
 
 type BookingGuardianProp = Parameters<typeof useBooking>[0]['guardian'];
@@ -439,7 +453,10 @@ function BookingWizardShell(props: BookingWizardProps) {
 
   if (confirmed !== null) {
     return shell(
-      <ConfirmationStep booking={booking} resolved={resolved} siteUrl={props.siteUrl} />
+      <>
+        <ConfirmationStep booking={booking} resolved={resolved} siteUrl={props.siteUrl} />
+        {props.renderAfterConfirmation?.({ email: state.contact.email.trim() || null })}
+      </>
     );
   }
 
