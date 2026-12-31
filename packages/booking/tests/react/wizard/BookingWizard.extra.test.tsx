@@ -2644,6 +2644,28 @@ describe('a stored visit and who opens the wizard', () => {
     ]);
   });
 
+  it.each([
+    ['another account’s', SOMEBODY, false],
+    ['the visitor’s own', KARI, true],
+    ['a guest’s', null, true],
+  ])('meets %s released try only when it may be theirs', async (_label, owner, met) => {
+    const { bodies } = stubApi();
+    const { nonce } = attempts.readAttempt();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, owner);
+    attempts.releasePending(attempts.readAttempt(), null, { network: 'meta' }, false, 'en-GB');
+    const result = await settle({ guardian: GUARDIAN });
+    const submission = { ...PENDING.submission, submissionNonce: nonce };
+    await act(async () => void (await result.current.submit(submission)));
+
+    const [body] = bodies as Array<Record<string, unknown>>;
+    expect(body.submissionNonce === nonce).toBe(met);
+    expect(body.locale).toBe(met ? 'en-GB' : 'nb-NO');
+    expect(body.adSource).toEqual(met ? { network: 'meta' } : undefined);
+    // What is stored, and what the wizard goes on with, is the try that was sent.
+    expect(attempts.readAttempt()).toMatchObject({ nonce: body.submissionNonce, owner: KARI });
+    expect(result.current.submissionNonce).toBe(body.submissionNonce);
+  });
+
   it('sends no language for a try released before the wizard sent one', async () => {
     const { bodies } = stubApi();
     const { nonce } = attempts.readAttempt();

@@ -207,17 +207,14 @@ export function createPortalActions(rt: BookingRuntime) {
   /**
    * This browser's binding for a login or link about to start, in its httpOnly
    * cookie and never in a URL. The one it already holds is kept: a login in
-   * another tab would come back to a cookie that no longer matches it.
-   * `release` drops one made here, for a start that failed.
+   * another tab would come back to a cookie that no longer matches it. For the
+   * same reason a start that fails leaves it to expire: another tab may have
+   * taken it up meanwhile.
    */
-  async function bindBrowser() {
-    const held = await vippsLink.readBrowserBinding();
-    const browserBinding = held ?? mintBrowserBinding();
+  async function bindBrowser(): Promise<string> {
+    const browserBinding = (await vippsLink.readBrowserBinding()) ?? mintBrowserBinding();
     await vippsLink.writeBrowserBinding(browserBinding);
-    const release = async () => {
-      if (held === null) await vippsLink.clearBrowserBinding();
-    };
-    return { browserBinding, release };
+    return browserBinding;
   }
 
   function personAnswer(result: PortalPersonResult): PersonActionResult {
@@ -321,13 +318,11 @@ export function createPortalActions(rt: BookingRuntime) {
       const next = formData?.get('next');
       await nextPath.writePortalNextPath(typeof next === 'string' ? next : null);
       const returnUrl = new URL(rt.paths.vippsReturn, await requestOrigin()).toString();
-      const { browserBinding, release } = await bindBrowser();
+      const browserBinding = await bindBrowser();
       let authorizeUrl: string;
       try {
         ({ authorizeUrl } = await portal.startVippsLogin({ returnUrl, browserBinding, locale }));
       } catch (error) {
-        // No login went out, so no callback will ever spend a binding made for it.
-        await release();
         if (error instanceof PortalThrottledError) return { ok: false, reason: 'throttled' };
         if (!(error instanceof PortalVippsUnavailableError)) {
           rt.logger.error(error, 'Vipps login could not be started');
@@ -349,7 +344,7 @@ export function createPortalActions(rt: BookingRuntime) {
       const session = await jar.readPortalSession();
       if (session === null) return { ok: false, reason: 'session' };
       const returnUrl = new URL(rt.paths.vippsLinkReturn, await requestOrigin()).toString();
-      const { browserBinding, release } = await bindBrowser();
+      const browserBinding = await bindBrowser();
       let authorizeUrl: string;
       try {
         const started = await portal.startVippsLink(session, {
@@ -357,13 +352,9 @@ export function createPortalActions(rt: BookingRuntime) {
           browserBinding,
           locale,
         });
-        if (started === null) {
-          await release();
-          return { ok: false, reason: 'missing' };
-        }
+        if (started === null) return { ok: false, reason: 'missing' };
         authorizeUrl = started.authorizeUrl;
       } catch (error) {
-        await release();
         if (error instanceof PortalSessionExpiredError) {
           await jar.clearPortalSession();
           return { ok: false, reason: 'session' };

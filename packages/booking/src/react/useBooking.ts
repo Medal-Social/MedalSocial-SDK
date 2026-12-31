@@ -2094,49 +2094,53 @@ export function useBooking(options: UseBookingOptions) {
     // for the booking that exists.
     const asked = siteAdClick(options.adClick);
     const released = kit.attempts.readAttempt();
-    const adClick =
-      asked !== null && released.adClick !== undefined && released.nonce === body.submissionNonce
-        ? adClickOf(released.adClick)
-        : asked;
+    // Another account's try: its key and what it carried are not this
+    // visitor's, whose visit is one of its own.
+    const same = released.nonce === body.submissionNonce;
+    const theirs =
+      same && !mayOwnRecord(released.owner ?? null, account)
+        ? { nonce: crypto.randomUUID() }
+        : undefined;
+    const again = same && !theirs && released.adClick !== undefined;
+    const adClick = asked !== null && again ? adClickOf(released.adClick) : asked;
     // The ad source has no consent to follow, so the released try's simply
     // stands: the same body under the same nonce. `adClick` is what marks a
     // released record, so one written before `adSource` existed (a deploy
     // between the refusal and the login) reads as a try that carried none.
-    const adSource =
-      released.adClick !== undefined && released.nonce === body.submissionNonce
-        ? adSourceOf(released.adSource)
-        : siteAdSource(options.adSource);
+    const adSource = again ? adSourceOf(released.adSource) : siteAdSource(options.adSource);
     // The language the visitor reads the page in, for their e-mails. The
     // released try's stands too, though they may have switched since.
-    const locale =
-      released.adClick !== undefined && released.nonce === body.submissionNonce
-        ? customerLocaleOf(released.locale)
-        : customerLocaleOf(config.locale);
+    const locale = customerLocaleOf(again ? released.locale : config.locale);
     const submitted: BookingSubmission = {
       ...body,
+      ...(theirs && { submissionNonce: theirs.nonce }),
       ...(googleReferral === null ? {} : { googleReferral }),
       ...(adClick === null ? {} : { adClick }),
       ...(adSource === null ? {} : { adSource }),
       ...(locale === null ? {} : { locale }),
     };
-    await send(submitted, {
-      items: state.items,
-      startTs: state.startTs ?? 0,
-      partyMode: state.partyMode,
-      resourceIds,
-      stylistNames: resourceIds.map((id) => (id === null ? null : resolveStylistName(id))),
-    });
+    await send(
+      submitted,
+      {
+        items: state.items,
+        startTs: state.startTs ?? 0,
+        partyMode: state.partyMode,
+        resourceIds,
+        stylistNames: resourceIds.map((id) => (id === null ? null : resolveStylistName(id))),
+      },
+      { attempt: theirs }
+    );
   }
 
   /** The POST, and everything that can come back from it (also the replay's). */
   async function send(
     submission: BookingSubmission,
     submitted: SubmittedVisit,
-    sendOptions?: { replay?: boolean; pending?: boolean }
+    sendOptions?: { replay?: boolean; pending?: boolean; attempt?: BookingAttempt }
   ) {
     setSubmitting(true);
-    const current = attempt ?? kit.attempts.readAttempt();
-    if (attempt === null) setAttempt(current);
+    const current = sendOptions?.attempt ?? attempt ?? kit.attempts.readAttempt();
+    if (current !== attempt) setAttempt(current);
     // Written before the request leaves: the body must be there if the answer is not.
     kit.attempts.rememberPending(current, { submission, submitted }, account);
     setPendingAttempt({ submission, submitted });
