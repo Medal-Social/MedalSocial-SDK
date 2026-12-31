@@ -12,6 +12,7 @@ const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('../../../src/react/portal/leave', () => ({ leavePortal: vi.fn() }));
 
+import { accountMarker } from '../../../src/core/account-marker';
 import type { BookingConfig } from '../../../src/core/config';
 import { type BookingLabel, labelText } from '../../../src/core/labels';
 import type {
@@ -200,7 +201,12 @@ describe('PortalDashboard', () => {
 
     fireEvent.click(within(section('Oversikt')).getByRole('link', { name: /Bestill for Jonas/ }));
 
-    expect(createRebookStore(PARITY_CONFIG.storageNamespace).takeRebookWho()).toBe('Jonas');
+    const { takeRebookWho } = createRebookStore(PARITY_CONFIG.storageNamespace);
+    expect(takeRebookWho(accountMarker(PROFILE.contactId))).toBe('Jonas');
+
+    // For that account alone.
+    fireEvent.click(within(section('Oversikt')).getByRole('link', { name: /Bestill for Jonas/ }));
+    expect(takeRebookWho(accountMarker('ct-other'))).toBeNull();
   });
 
   it('draws the family tab: the cards with the usual stylist, then the editor', () => {

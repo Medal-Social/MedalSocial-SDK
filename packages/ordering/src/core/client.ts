@@ -17,6 +17,7 @@ import type {
   OrderingOrderStatusView,
 } from '@medalsocial/sdk';
 import type { OrderingRouteError, PlaceOrderRequest } from './checkout';
+import { firstSentLanguage } from './sent-language';
 
 export type RouteResult<T> = { ok: true; data: T } | { ok: false; error: OrderingRouteError };
 
@@ -83,15 +84,16 @@ export interface PlaceOrderOptions {
 /**
  * Post the order. Send the SAME key for a retry of the same cart (the draft
  * store keeps it until the cart changes), so a lost answer never places the
- * order twice.
+ * order twice. A retry keeps the `locale` its key was first sent with.
  */
 export function placeOrder(options: PlaceOrderOptions): Promise<RouteResult<OrderingOrderCreated>> {
+  const locale = firstSentLanguage(options.idempotencyKey, options.request.locale);
   return call<OrderingOrderCreated>(
     options.url,
     {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'idempotency-key': options.idempotencyKey },
-      body: JSON.stringify(options.request),
+      body: JSON.stringify({ ...options.request, locale }),
     },
     options.signal
   );

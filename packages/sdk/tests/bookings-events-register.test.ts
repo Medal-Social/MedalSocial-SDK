@@ -51,6 +51,7 @@ const REGISTER_INPUT: RegisterBookingEventInput = {
   guardian: { name: "Kari Hansen", email: "kari@example.no", phone: "+4790000000" },
   child: { name: "Nora", birth_year: 2020 },
   service_id: "svc_1",
+  locale: "en-GB",
   consent_accepted: true,
   consent_version: "2026-09",
   consent_text: "Jeg godtar vilkårene for barnehageklipp.",

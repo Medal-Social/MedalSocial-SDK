@@ -14,7 +14,8 @@ import { after, NextResponse } from 'next/server';
 import { adClickOf } from '../../core/ad-click';
 import { adSourceOf } from '../../core/ad-source';
 import { marketingConsent } from '../../core/consent';
-import { EMAIL_SHAPE } from '../../core/email';
+import { customerLocaleOf } from '../../core/customer-locale';
+import { isEmailAddress } from '../../core/email';
 import type { BookingSlotDto } from '../../core/types';
 import { visitKeyOfIds } from '../../core/visit';
 import { type CreateBookingBody, MedalConfigError } from '../medal';
@@ -85,6 +86,11 @@ interface CreateRequest {
    * Forwarded to Medal Social, and not part of the idempotency key.
    */
   adSource?: unknown;
+  /**
+   * The language of the page the visit was booked on. Forwarded to Medal
+   * Social for the customer's e-mails, and not part of the idempotency key.
+   */
+  locale?: unknown;
 }
 
 /**
@@ -257,9 +263,9 @@ function toMedalBody(
   // same shape at the field; this is the boundary saying it again, because the
   // route is reachable without the wizard and «booked but unreachable» is not a
   // state worth being able to create.
-  // `EMAIL_SHAPE` is the same loose shape «Bekreft» checks (`core/email`).
+  // `isEmailAddress` is the same loose rule «Bekreft» checks (`core/email`).
   const email = blankToUndefined(body.contact?.email);
-  if (email !== undefined && !EMAIL_SHAPE.test(email)) {
+  if (email !== undefined && !isEmailAddress(email)) {
     return { error: invalid('contact.email is not a valid address') };
   }
   // `details.emailRequired`: the business confirms and reminds by e-mail only,
@@ -562,11 +568,13 @@ export async function createRoute(rt: BookingRuntime, request: Request): Promise
   // with a 400, and where the visitor came from must never cost the booking.
   const adClick = adClickOf((parsed as CreateRequest).adClick);
   const adSource = adSourceOf((parsed as CreateRequest).adSource);
+  const locale = customerLocaleOf((parsed as CreateRequest).locale);
   mapped.body = {
     ...booking.body,
     ...(googleReferral ? { google_referral: googleReferral } : {}),
     ...(adClick ? { ad_click: adClick } : {}),
     ...(adSource ? { ad_source: adSource } : {}),
+    ...(locale ? { locale } : {}),
   };
 
   try {

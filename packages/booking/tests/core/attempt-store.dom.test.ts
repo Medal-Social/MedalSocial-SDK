@@ -46,6 +46,21 @@ describe('createAttemptStore', () => {
     });
   });
 
+  it('keeps whose visit the notice is about, and shows it to nobody else’s booking', () => {
+    const pending = { submission: SUBMISSION, submitted: SUBMITTED };
+    store.rememberPending(store.readAttempt(), pending, 'kari');
+    store.releasePending(store.readAttempt(), null, null, true);
+    expect(store.readAttempt()).toMatchObject({ owner: 'kari', unanswered: true });
+    store.clearAttempt(true);
+    expect(store.readAttempt()).toMatchObject({ owner: 'kari', unanswered: true });
+
+    store.rememberPending(store.readAttempt(), pending, 'kari');
+    expect(store.readAttempt().unanswered).toBe(true);
+    store.rememberPending(store.readAttempt(), pending, 'ola');
+    expect(store.readAttempt()).toMatchObject({ owner: 'ola' });
+    expect(store.readAttempt().unanswered).toBeUndefined();
+  });
+
   it('drops a pending submission but keeps its nonce on releasePending', () => {
     const attempt = store.readAttempt();
     store.rememberPending(attempt, { submission: SUBMISSION, submitted: SUBMITTED });
@@ -53,24 +68,31 @@ describe('createAttemptStore', () => {
     store.releasePending(attempt);
 
     // Nothing replayed on the next load, and the next submission is the same attempt.
-    expect(store.readAttempt()).toEqual({ nonce: attempt.nonce, adClick: null, adSource: null });
+    expect(store.readAttempt()).toEqual({
+      nonce: attempt.nonce,
+      adClick: null,
+      adSource: null,
+      locale: null,
+    });
   });
 
   it('keeps the ad click a released submission carried, beside its nonce', () => {
     const attempt = store.readAttempt();
     store.rememberPending(attempt, { submission: SUBMISSION, submitted: SUBMITTED });
 
-    store.releasePending(attempt, { gclid: 'Cj0KCQ-first' }, { network: 'meta' });
+    store.releasePending(attempt, { gclid: 'Cj0KCQ-first' }, { network: 'meta' }, false, 'en-GB');
 
     expect(store.readAttempt()).toEqual({
       nonce: attempt.nonce,
       adClick: { gclid: 'Cj0KCQ-first' },
       adSource: { network: 'meta' },
+      locale: 'en-GB',
     });
     // The next send writes the body again, and the click lives in it from then on.
     store.rememberPending(attempt, { submission: SUBMISSION, submitted: SUBMITTED });
     expect(store.readAttempt()).not.toHaveProperty('adClick');
     expect(store.readAttempt()).not.toHaveProperty('adSource');
+    expect(store.readAttempt()).not.toHaveProperty('locale');
   });
 
   it('keeps a pending submission, then swaps it for the confirmation', () => {

@@ -49,6 +49,7 @@ export {
 } from './medal';
 export type {
   BookingCacheAdapter,
+  BookingClientIp,
   BookingLogger,
   BookingPortalServerOptions,
   BookingRateLimit,
@@ -93,6 +94,7 @@ export type { PortalSession } from './portal/session';
 export { RENEWED_SESSION_LIFETIME_MS } from './portal/session';
 export type { VippsLinkFlash } from './portal/vipps-flash';
 export { VIPPS_LINK_FLASHES, vippsLinkFlash } from './portal/vipps-flash';
+export { DEFAULT_RATE_LIMITS } from './rate-limit';
 export { isCrossOriginRequest, originFromHeaders, readBoundedText } from './request';
 export type { BookingRuntime } from './runtime';
 export { createBookingRuntime } from './runtime';

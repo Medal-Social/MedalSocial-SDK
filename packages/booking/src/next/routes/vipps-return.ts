@@ -71,33 +71,32 @@ export async function vippsReturnRoute(rt: BookingRuntime, request: Request): Pr
     // the login, so one lifted from an attacker's own callback and sent to a
     // parent as a link would sign the parent into the attacker's account —
     // where they would then type their own and their children's details.
-    // Only the browser that STARTED a login holds its binding (minted per
-    // attempt by `startVipps`, httpOnly and `__Host-`), so no binding (a
+    // Only the browser that STARTED a login holds its binding (minted by
+    // `startVipps`, httpOnly and `__Host-`), so no binding (a
     // malformed one reads as none) is no exchange: the grant is left unspent
-    // and the parent goes to the login. The binding is read before anything
-    // is cleared, and spent only once it has been checked.
+    // and the parent goes to the login.
     //
-    // PRESENCE, NOT A MATCH. Medal's `/vipps/exchange` takes the grant alone
-    // and does not keep the binding with it, so this proves the browser
-    // started A Vipps login in the last fifteen minutes — not that the grant
-    // came from THAT login. Binding the grant itself is Medal's half: it has
-    // to keep the binding's hash on the grant and require it on exchange, as
-    // `/me/vipps/link/complete` already does.
+    // The binding goes to Medal with the grant, which refuses a grant from any
+    // login but the one this browser started.
     const binding = await rt.vippsLink.readBrowserBinding();
     if (binding === null) {
       rt.logger.warn({}, 'Vipps grant arrived without this browser’s login binding');
       return seeOther(next ?? loginWith('failed'), request);
     }
-    // A grant needs no pending link, so this attempt's binding is spent.
-    await rt.vippsLink.clearBrowserBinding();
+    if (rt.rateLimit && (await rt.rateLimit('portal/vipps/return', request))) {
+      return seeOther(next ?? loginWith('failed'), request);
+    }
     let session: Awaited<ReturnType<BookingRuntime['portal']['exchangeVippsGrant']>>;
     try {
-      session = await rt.portal.exchangeVippsGrant(grant);
+      session = await rt.portal.exchangeVippsGrant(grant, binding);
     } catch (error) {
       rt.logger.error({ err: error }, 'Vipps grant could not be exchanged');
       return seeOther(next ?? loginWith('failed'), request);
     }
     if (session === null) return seeOther(next ?? loginWith('failed'), request);
+    // Spent with the login it made. A refused one leaves it: another tab of
+    // this browser may have a login under way with the same binding.
+    await rt.vippsLink.clearBrowserBinding();
     await rt.session.writePortalSession(session.sessionToken, session.expiresAt);
     return seeOther(next ?? portalPath, request);
   }
@@ -164,9 +163,8 @@ function markerFlash(value: string | null): VippsLinkFlash | null {
  * no-referrer`; the outcome travels as an httpOnly flash cookie, and `linked`
  * is written ONLY after Medal accepted a grant this handler exchanged.
  *
- * The binding is spent once Medal has answered about an exchanged grant. A
- * navigation without a grant, a malformed grant, a throttle or an outage
- * leave it to expire on its own. A session Medal no longer honours is cleared
+ * The binding is spent by a grant Medal accepted. Anything else leaves it to
+ * expire on its own: another tab may have a login under way with it. A session Medal no longer honours is cleared
  * here and the parent goes to the login.
  */
 export async function vippsLinkReturnRoute(
@@ -208,9 +206,10 @@ async function spendGrant(
       grant: grants[0],
       browserBinding: binding,
     });
-    // Medal has answered about THIS grant, and every answer spends it.
-    await rt.vippsLink.clearBrowserBinding();
-    if (outcome === 'linked') return 'linked';
+    if (outcome === 'linked') {
+      await rt.vippsLink.clearBrowserBinding();
+      return 'linked';
+    }
     return outcome === 'conflict' ? 'link_conflict' : 'link_failed';
   } catch (error) {
     if (error instanceof PortalSessionExpiredError) {

@@ -108,6 +108,10 @@ const server = createServer(async (request, response) => {
     if (body.created_via !== "web") {
       return send(response, 422, { error: { code: "VALIDATION_ERROR", message: "created_via" } });
     }
+    // The page's language must arrive: Medal writes the customer's e-mails in it.
+    if (body.locale !== "nb-NO") {
+      return send(response, 422, { error: { code: "VALIDATION_ERROR", message: "locale" } });
+    }
     const bookings = body.items.map((item, index) => {
       const manage = token();
       booked.set(manage, { ...item, id: `bk-${booked.size + index + 1}` });

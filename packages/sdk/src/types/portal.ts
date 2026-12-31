@@ -289,9 +289,10 @@ export interface PortalVippsStartInput {
    * Optional, recommended: an opaque value (32–128 characters) your server
    * mints per login attempt and also sets as an HttpOnly SameSite=Lax cookie
    * (Medal stores only its SHA-256), then sends again
-   * with {@link PortalVippsLinkVerifyInput.browser_binding}. It ties a
-   * `confirm_email` link to the browser that started the login, so a link
-   * copied into another browser cannot be confirmed there.
+   * with {@link PortalVippsExchangeInput.browser_binding} or
+   * {@link PortalVippsLinkVerifyInput.browser_binding}. It ties the grant, or
+   * a `confirm_email` link, to the browser that started the login, so neither
+   * is any use in another browser.
    */
   browser_binding?: string;
   /**
@@ -318,6 +319,15 @@ export interface PortalVippsExchangeInput {
    * the answer for an expired grant or one minted under another workspace.
    */
   grant: string;
+  /**
+   * Strongly recommended: the {@link PortalVippsStartInput.browser_binding}
+   * this browser's login started with, read back from your HttpOnly cookie.
+   * The grant is then exchangeable only for the browser that started the
+   * login; a value that does not match is `404 GRANT_NOT_FOUND` and uses the
+   * grant up. When the cookie is missing, start a new login instead of
+   * exchanging the grant without it.
+   */
+  browser_binding?: string;
 }
 
 /**

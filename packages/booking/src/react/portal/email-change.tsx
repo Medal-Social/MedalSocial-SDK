@@ -24,6 +24,7 @@ import { Field, Input, Sheet } from '@medalsocial/meda/primitives';
 import { XIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useId, useRef, useState, useTransition } from 'react';
+import { isEmailAddress } from '../../core/email';
 import { fill, labelText } from '../../core/labels';
 import type { PortalActions } from '../actions';
 import type { BookingLabels } from '../labels';
@@ -207,7 +208,7 @@ export function PortalEmailChange({
   function submitEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = address.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    if (!isEmailAddress(trimmed)) {
       setError(labelText(labels['emailChange.invalidEmail']));
       return;
     }

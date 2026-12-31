@@ -48,6 +48,7 @@ import {
   PortalValidationError,
   PortalVippsUnavailableError,
 } from './portal/medal-portal';
+import { isRateLimited } from './rate-limit';
 import { originFromHeaders } from './request';
 import { vippsLinkReturnRoute, vippsReturnRoute } from './routes/vipps-return';
 import type { BookingRuntime } from './runtime';
@@ -203,6 +204,22 @@ export function createPortalActions(rt: BookingRuntime) {
     return originFromHeaders(await headers(), rt.baseUrl() ?? '');
   }
 
+  /**
+   * This browser's binding for a login or link about to start, in its httpOnly
+   * cookie and never in a URL. The one it already holds is kept: a login in
+   * another tab would come back to a cookie that no longer matches it.
+   * `release` drops one made here, for a start that failed.
+   */
+  async function bindBrowser() {
+    const held = await vippsLink.readBrowserBinding();
+    const browserBinding = held ?? mintBrowserBinding();
+    await vippsLink.writeBrowserBinding(browserBinding);
+    const release = async () => {
+      if (held === null) await vippsLink.clearBrowserBinding();
+    };
+    return { browserBinding, release };
+  }
+
   function personAnswer(result: PortalPersonResult): PersonActionResult {
     revalidatePath(portalPath);
     return {
@@ -244,11 +261,15 @@ export function createPortalActions(rt: BookingRuntime) {
     /**
      * Ask for a code. Always «sent» — including when Medal is throttling this
      * address: a different answer would let anyone confirm which parents are
-     * customers by asking a few times.
+     * customers by asking a few times. The site's own limit is per visitor,
+     * whatever address they type, so it says so.
      */
-    async startLogin(input: unknown): Promise<{ status: 'sent' } | InvalidInput> {
+    async startLogin(
+      input: unknown
+    ): Promise<{ status: 'sent' } | InvalidInput | { ok: false; reason: 'throttled' }> {
       const parsed = schemas.startLogin.safeParse(input);
       if (!parsed.success) return invalid(parsed.error);
+      if (await isRateLimited(rt, 'portal/login/start')) return { ok: false, reason: 'throttled' };
       try {
         // The seam's own default when the site names no locale, as before the move.
         await (configuredLocale === undefined
@@ -268,6 +289,7 @@ export function createPortalActions(rt: BookingRuntime) {
     async verifyLogin(input: unknown): Promise<VerifyLoginResult> {
       const parsed = schemas.verifyLogin.safeParse(input);
       if (!parsed.success) return { ok: false, reason: 'invalid' };
+      if (await isRateLimited(rt, 'portal/login/verify')) return { ok: false, reason: 'throttled' };
       let issued: Awaited<ReturnType<typeof portal.verifyLogin>>;
       try {
         issued = await portal.verifyLogin(parsed.data.email, parsed.data.code);
@@ -295,19 +317,17 @@ export function createPortalActions(rt: BookingRuntime) {
      * destination cannot capture an ordinary login.
      */
     async startVipps(_previous: VippsStartState, formData?: FormData): Promise<VippsStartState> {
+      if (await isRateLimited(rt, 'portal/vipps/start')) return { ok: false, reason: 'throttled' };
       const next = formData?.get('next');
       await nextPath.writePortalNextPath(typeof next === 'string' ? next : null);
       const returnUrl = new URL(rt.paths.vippsReturn, await requestOrigin()).toString();
-      // This browser's binding for a pending link Medal may offer — minted per
-      // attempt, kept in an httpOnly cookie, never in a URL.
-      const browserBinding = mintBrowserBinding();
-      await vippsLink.writeBrowserBinding(browserBinding);
+      const { browserBinding, release } = await bindBrowser();
       let authorizeUrl: string;
       try {
         ({ authorizeUrl } = await portal.startVippsLogin({ returnUrl, browserBinding, locale }));
       } catch (error) {
-        // No login went out, so no callback will ever spend this binding.
-        await vippsLink.clearBrowserBinding();
+        // No login went out, so no callback will ever spend a binding made for it.
+        await release();
         if (error instanceof PortalThrottledError) return { ok: false, reason: 'throttled' };
         if (!(error instanceof PortalVippsUnavailableError)) {
           rt.logger.error(error, 'Vipps login could not be started');
@@ -329,8 +349,7 @@ export function createPortalActions(rt: BookingRuntime) {
       const session = await jar.readPortalSession();
       if (session === null) return { ok: false, reason: 'session' };
       const returnUrl = new URL(rt.paths.vippsLinkReturn, await requestOrigin()).toString();
-      const browserBinding = mintBrowserBinding();
-      await vippsLink.writeBrowserBinding(browserBinding);
+      const { browserBinding, release } = await bindBrowser();
       let authorizeUrl: string;
       try {
         const started = await portal.startVippsLink(session, {
@@ -339,12 +358,12 @@ export function createPortalActions(rt: BookingRuntime) {
           locale,
         });
         if (started === null) {
-          await vippsLink.clearBrowserBinding();
+          await release();
           return { ok: false, reason: 'missing' };
         }
         authorizeUrl = started.authorizeUrl;
       } catch (error) {
-        await vippsLink.clearBrowserBinding();
+        await release();
         if (error instanceof PortalSessionExpiredError) {
           await jar.clearPortalSession();
           return { ok: false, reason: 'session' };
