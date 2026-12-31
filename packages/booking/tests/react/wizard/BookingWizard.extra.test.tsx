@@ -2826,6 +2826,17 @@ describe('a stored visit and who opens the wizard', () => {
     expect(screen.queryByTestId('wizard-unanswered')).toBeNull();
   });
 
+  it('brings that sentence into view: a reload keeps the page where it was, far below it', async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, null);
+    render(wizard({ guardian: GUARDIAN }));
+    const notice = await screen.findByTestId('wizard-unanswered');
+    // `nearest`: a notice already on the screen moves nothing.
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ behavior: 'smooth', block: 'nearest' });
+    expect(scroll.mock.contexts[0]).toBe(notice);
+  });
+
   it('never re-sends another account’s unanswered visit, and keeps its nonce', async () => {
     const { urls } = stubApi();
     const { nonce } = attempts.readAttempt();
