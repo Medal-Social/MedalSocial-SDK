@@ -900,7 +900,8 @@ export function useBooking(options: UseBookingOptions) {
    * What each visit's reads have answered so far, for the next read to go on
    * from. The openings and the date they reach are ONE record: a read that
    * restarts before React has rendered the last answer would otherwise skip
-   * that range as read, and publish the visit without its openings.
+   * that range as read, and publish the visit without its openings. Dropping
+   * openings replaces the whole object, so a read still in flight can tell.
    */
   const slotsRead = useRef<Record<string, { through: number; slots: readonly BookingSlotDto[] }>>(
     Object.fromEntries(
@@ -1506,6 +1507,7 @@ export function useBooking(options: UseBookingOptions) {
     setSlotsFailed(false);
     if (missingKey === '') return;
     const wanted = missingKey.split('|');
+    const reads = slotsRead.current;
     let cancelled = false;
 
     (async () => {
@@ -1522,11 +1524,13 @@ export function useBooking(options: UseBookingOptions) {
             const response = await fetch(`${api}/availability?${windowQuery(key, start, end)}`);
             if (!response.ok) throw new ReadFailure('availability', response.status);
             const body = (await response.json()) as { slots?: BookingSlotDto[] };
-            if (cancelled) return;
+            // Openings dropped since (a taken slot, a new start) must not come
+            // back, and the cleanup below only runs after the next render.
+            if (cancelled || slotsRead.current !== reads) return;
             const answered = [...fetchedSlots, ...(body.slots ?? [])];
             fetchedSlots = answered;
             // Publish only the answered range; a later failure keeps these openings.
-            slotsRead.current[key] = { through: end, slots: answered };
+            reads[key] = { through: end, slots: answered };
             setSlots((previous) => ({ ...previous, [key]: answered }));
           }
         })
@@ -2221,10 +2225,12 @@ export function useBooking(options: UseBookingOptions) {
               ? Math.min(payload.freshSlotsToTs, toTs)
               : toTs;
           const fresh = freshTo > fromTs ? freshSlotsOf(payload?.freshSlots, lost) : {};
+          const kept = { ...slotsRead.current };
           for (const key of lost) {
-            if (key in fresh) slotsRead.current[key] = { through: freshTo, slots: fresh[key] };
-            else delete slotsRead.current[key];
+            if (key in fresh) kept[key] = { through: freshTo, slots: fresh[key] };
+            else delete kept[key];
           }
+          slotsRead.current = kept;
           setSlots((previous) => {
             const next = { ...previous };
             for (const key of lost) {
@@ -2325,6 +2331,7 @@ export function useBooking(options: UseBookingOptions) {
     setPendingAttempt(null);
     // The openings were read before the booking just made: drop them.
     slotsRead.current = {};
+    setSlotsAttempt((attempt) => attempt + 1);
     scheduleProgress.current.clear();
     setFetchedSchedule(null);
     setSlots({});

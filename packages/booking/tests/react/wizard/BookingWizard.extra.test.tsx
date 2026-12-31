@@ -1068,6 +1068,89 @@ describe('useBooking — the corners', () => {
     }
   );
 
+  it.each([false, true])(
+    'drops a tail answered just as a taken slot clears the openings (fresh prefix: %s)',
+    async (fresh) => {
+      // Real scheduling: the tail has to land after the refusal's commit and
+      // before the effect that cancels the read.
+      const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+      const acting = env.IS_REACT_ACT_ENVIRONMENT;
+      let finish: (value: unknown) => void = () => undefined;
+      const pending = new Promise((resolve) => {
+        finish = resolve;
+      });
+      let held = false;
+      let refused = false;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: unknown) => {
+          const url = new URL(String(input), 'https://example.test');
+          if (url.pathname.endsWith('/create'))
+            return {
+              ok: false,
+              status: 409,
+              json: async () => {
+                refused = true;
+                return {
+                  error: 'slotTaken',
+                  ...(fresh
+                    ? { freshSlots: { [KIDS.id]: [] }, freshSlotsToTs: NOW + 7 * 86400000 }
+                    : {}),
+                };
+              },
+            };
+          if (url.pathname.endsWith('/availability') && !held) {
+            held = true;
+            return pending;
+          }
+          return {
+            ok: true,
+            json: async () => ({ slots: [], resources: [BJARNE], days: OPEN_WEEK }),
+          };
+        })
+      );
+      const { result } = renderHook(() => {
+        const booking = useBooking(
+          options({
+            seed: {
+              services: [KIDS],
+              resources: [BJARNE],
+              fromTs: NOW,
+              toTs: NOW + 31 * 86400000,
+              maxAdvanceDays: 90,
+              slots: { [KIDS.id]: [slot(2, 13, BJARNE.id)] },
+              schedules: { [KIDS.id]: OPEN_WEEK },
+            },
+          })
+        );
+        useLayoutEffect(() => {
+          if (refused) finish({ ok: true, json: async () => ({ slots: [] }) });
+        });
+        return booking;
+      });
+      act(() => result.current.people.choosePeople([{ key: 'g1' }], true));
+      act(() => result.current.pickService(KIDS));
+      act(() => result.current.pickSlot(slot(2, 13, BJARNE.id)));
+      expect(held).toBe(true);
+      env.IS_REACT_ACT_ENVIRONMENT = false;
+      try {
+        await result.current.submit({
+          items: [],
+          contact: { phone: '' },
+          consentTerms: true,
+          consentMarketing: false,
+        });
+        await vi.waitFor(() => {
+          expect(result.current.slots.ready).toBe(true);
+          expect(result.current.slots.loadingMore).toBe(false);
+        });
+      } finally {
+        env.IS_REACT_ACT_ENVIRONMENT = acting;
+      }
+      expect(result.current.slots.single).toEqual([]);
+    }
+  );
+
   it('restores the complete hours when switching salon to stylist and back', async () => {
     const personal = [OPEN_WEEK[3]];
     vi.stubGlobal(
