@@ -1515,9 +1515,8 @@ export function useBooking(options: UseBookingOptions) {
         wanted.map(async (key) => {
           // Only selected visits are read beyond the bounded server prefetch.
           // Serial chunks keep one visitor from fanning out a year's work at once.
-          const read = slotsRead.current[key];
-          let fetchedSlots = read?.slots ?? [];
-          const readFrom = read?.through ?? fromTs;
+          let fetchedSlots = slotsRead.current[key]?.slots ?? [];
+          const readFrom = readUntil(key);
           for (let start = readFrom; start < toTs && !cancelled; start += chunkMs) {
             const end = Math.min(toTs, start + chunkMs);
             const response = await fetch(`${api}/availability?${windowQuery(key, start, end)}`);
