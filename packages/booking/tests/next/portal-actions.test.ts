@@ -252,14 +252,14 @@ describe('startVippsLoginAction', () => {
     expect(binding.clearBrowserBinding).not.toHaveBeenCalled();
   });
 
-  it('clears the binding again when the start fails: no callback will spend it', async () => {
+  it('leaves the binding when the start fails: another tab may have taken it up since', async () => {
     vi.mocked(startVippsLogin).mockRejectedValue(new Error('down'));
 
     await expect(startVippsLoginAction(null)).resolves.toEqual({
       ok: false,
       reason: 'unavailable',
     });
-    expect(binding.clearBrowserBinding).toHaveBeenCalledTimes(1);
+    expect(binding.clearBrowserBinding).not.toHaveBeenCalled();
   });
 
   function arrivedOn(entries: Record<string, string>) {
@@ -437,12 +437,12 @@ describe('startVippsLinkAction', () => {
     expect(binding.writeBrowserBinding).not.toHaveBeenCalled();
   });
 
-  it('answers «missing» against a Medal without the route, and drops the binding', async () => {
+  it('answers «missing» against a Medal without the route, and leaves the binding', async () => {
     loggedIn();
     vi.mocked(startVippsLink).mockResolvedValue(null);
 
     await expect(startVippsLinkAction(null)).resolves.toEqual({ ok: false, reason: 'missing' });
-    expect(binding.clearBrowserBinding).toHaveBeenCalledTimes(1);
+    expect(binding.clearBrowserBinding).not.toHaveBeenCalled();
     expect(logger.error).not.toHaveBeenCalled();
   });
 
@@ -452,7 +452,7 @@ describe('startVippsLinkAction', () => {
 
     await expect(startVippsLinkAction(null)).resolves.toEqual({ ok: false, reason: 'session' });
     expect(session.clearPortalSession).toHaveBeenCalled();
-    expect(binding.clearBrowserBinding).toHaveBeenCalledTimes(1);
+    expect(binding.clearBrowserBinding).not.toHaveBeenCalled();
   });
 
   it('answers «throttled», and «unavailable» for no Vipps or an outage (logging only the outage)', async () => {
