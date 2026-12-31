@@ -896,16 +896,22 @@ export function useBooking(options: UseBookingOptions) {
   const [slots, setSlots] = useState<Record<string, readonly BookingSlotDto[]>>(
     () => options.seed.slots ?? {}
   );
-  const slotsRef = useRef(slots);
-  slotsRef.current = slots;
-  const slotsThrough = useRef<Record<string, number>>(
+  /**
+   * What each visit's reads have answered so far, for the next read to go on
+   * from. The openings and the date they reach are ONE record: a read that
+   * restarts before React has rendered the last answer would otherwise skip
+   * that range as read, and publish the visit without its openings.
+   */
+  const slotsRead = useRef<Record<string, { through: number; slots: readonly BookingSlotDto[] }>>(
     Object.fromEntries(
-      Object.keys(options.seed.slots ?? {}).map((key) => [
+      Object.entries(options.seed.slots ?? {}).map(([key, list]) => [
         key,
-        seedCoversWindow ? toTs : prefetchToTs,
+        { through: seedCoversWindow ? toTs : prefetchToTs, slots: list },
       ])
     )
   );
+  /** The date a visit is read through; a dropped record can precede its render. */
+  const readUntil = (key: string) => slotsRead.current[key]?.through ?? fromTs;
   const [slotsFailed, setSlotsFailed] = useState(false);
   const [resources, setResources] = useState<BookingResourceDto[]>(
     () => options.seed.resources ?? []
@@ -1473,7 +1479,7 @@ export function useBooking(options: UseBookingOptions) {
   }, [primaryVisit, seededNextAvailable, fetchedNextAvailable]);
 
   const missingKey = basketVisits
-    .filter((key) => !(key in slots) || slotsThrough.current[key] < toTs)
+    .filter((key) => !(key in slots) || readUntil(key) < toTs)
     .join('|');
   /** Bumped to ask for the openings again after a failure. */
   const [slotsAttempt, setSlotsAttempt] = useState(0);
@@ -1509,18 +1515,20 @@ export function useBooking(options: UseBookingOptions) {
         wanted.map(async (key) => {
           // Only selected visits are read beyond the bounded server prefetch.
           // Serial chunks keep one visitor from fanning out a year's work at once.
-          const fetchedSlots: BookingSlotDto[] = [...(slotsRef.current[key] ?? [])];
-          const readFrom = slotsThrough.current[key] ?? fromTs;
+          const read = slotsRead.current[key];
+          let fetchedSlots = read?.slots ?? [];
+          const readFrom = read?.through ?? fromTs;
           for (let start = readFrom; start < toTs && !cancelled; start += chunkMs) {
             const end = Math.min(toTs, start + chunkMs);
             const response = await fetch(`${api}/availability?${windowQuery(key, start, end)}`);
             if (!response.ok) throw new ReadFailure('availability', response.status);
             const body = (await response.json()) as { slots?: BookingSlotDto[] };
             if (cancelled) return;
-            fetchedSlots.push(...(body.slots ?? []));
+            const answered = [...fetchedSlots, ...(body.slots ?? [])];
+            fetchedSlots = answered;
             // Publish only the answered range; a later failure keeps these openings.
-            slotsThrough.current[key] = end;
-            setSlots((previous) => ({ ...previous, [key]: [...fetchedSlots] }));
+            slotsRead.current[key] = { through: end, slots: answered };
+            setSlots((previous) => ({ ...previous, [key]: answered }));
           }
         })
       );
@@ -1794,7 +1802,7 @@ export function useBooking(options: UseBookingOptions) {
     setFetchedSchedule((current) => (current && reread.has(current.key) ? null : current));
     if (clock.dayKey(now) !== clock.dayKey(fromTs)) {
       setSeedRetired(true);
-      slotsThrough.current = {};
+      slotsRead.current = {};
       scheduleProgress.current.clear();
       setSlots({});
       // The stylists are asked again for the new window; until they answer the
@@ -1898,7 +1906,7 @@ export function useBooking(options: UseBookingOptions) {
   const readThrough = Math.min(
     toTs,
     scheduleThrough,
-    ...basketVisits.map((key) => (key in slots ? slotsThrough.current[key] : fromTs))
+    ...basketVisits.map((key) => (key in slots ? readUntil(key) : fromTs))
   );
   // Only answered dates reach the calendar; unrequested dates cannot appear full.
   const visibleDays =
@@ -2215,8 +2223,8 @@ export function useBooking(options: UseBookingOptions) {
               : toTs;
           const fresh = freshTo > fromTs ? freshSlotsOf(payload?.freshSlots, lost) : {};
           for (const key of lost) {
-            if (key in fresh) slotsThrough.current[key] = freshTo;
-            else delete slotsThrough.current[key];
+            if (key in fresh) slotsRead.current[key] = { through: freshTo, slots: fresh[key] };
+            else delete slotsRead.current[key];
           }
           setSlots((previous) => {
             const next = { ...previous };
@@ -2317,7 +2325,7 @@ export function useBooking(options: UseBookingOptions) {
     setAttempt(kit.attempts.readAttempt());
     setPendingAttempt(null);
     // The openings were read before the booking just made: drop them.
-    slotsThrough.current = {};
+    slotsRead.current = {};
     scheduleProgress.current.clear();
     setFetchedSchedule(null);
     setSlots({});

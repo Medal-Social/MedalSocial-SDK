@@ -7,7 +7,7 @@
 
 import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode } from 'react';
+import { StrictMode, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const location = vi.hoisted(() => ({ search: '' as string | null }));
@@ -828,6 +828,83 @@ describe('useBooking — the corners', () => {
       expect(result.current.slots.days).toHaveLength(91);
     }
   );
+
+  it('keeps the first openings of a visit answered just as another visit finishes loading', async () => {
+    // Real scheduling: the first month has to land after the other visit's
+    // commit and before the effect that restarts the reads.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const acting = env.IS_REACT_ACT_ENVIRONMENT;
+    const held = () => {
+      let answer: () => void = () => undefined;
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return { answered, answer };
+    };
+    const firstMonth = held();
+    const otherVisit = held();
+    let otherVisitLanding = false;
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const { pathname, searchParams } = new URL(String(input), 'https://example.test');
+        const small = searchParams.get('service_id') === SMALL.id;
+        const from = Number(searchParams.get('from_ts'));
+        asked.push(pathname);
+        if (!pathname.endsWith('/availability'))
+          return { ok: true, json: async () => ({ days: OPEN_WEEK, resources: [BJARNE] }) };
+        if (small && from === NOW) {
+          await firstMonth.answered;
+          return { ok: true, json: async () => ({ slots: [slot(2, 13, BJARNE.id)] }) };
+        }
+        if (!small) await otherVisit.answered;
+        // The next month takes its time, so the restarted read has to ask for it.
+        else await new Promise((resolve) => setTimeout(resolve, 20));
+        return { ok: true, json: async () => ({ slots: [] }) };
+      })
+    );
+    const { result } = renderHook(() => {
+      const booking = useBooking(
+        options({
+          seed: {
+            services: [KIDS, SMALL],
+            resources: [BJARNE],
+            fromTs: NOW,
+            toTs: NOW + 31 * 86400000,
+            maxAdvanceDays: 60,
+            slots: { [KIDS.id]: [{ startTs: osloTs(2, 13, 30), resourceId: BJARNE.id }] },
+            schedules: { [KIDS.id]: OPEN_WEEK },
+          },
+        })
+      );
+      useLayoutEffect(() => {
+        if (otherVisitLanding) firstMonth.answer();
+      });
+      return booking;
+    });
+    act(() => result.current.people.choosePeople([{ key: 'g1' }, { key: 'g2' }], true));
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      result.current.pickServiceFor(0, SMALL);
+      result.current.pickServiceFor(1, KIDS);
+      await vi.waitFor(() => {
+        expect(asked.filter((path) => path.endsWith('/availability'))).toHaveLength(2);
+        expect(result.current.schedule.openDays).not.toBeNull();
+        expect(result.current.catalogue.resources).toHaveLength(1);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      otherVisitLanding = true;
+      otherVisit.answer();
+      await vi.waitFor(() => {
+        expect(result.current.slots.ready).toBe(true);
+        expect(result.current.slots.loadingMore).toBe(false);
+      });
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = acting;
+    }
+    expect(result.current.slots.party.map((opening) => opening.startTs)).toEqual([osloTs(2, 13)]);
+  });
 
   it('stops at a failed next-free chunk rather than promising a later first opening', async () => {
     const resourceReads: number[] = [];
