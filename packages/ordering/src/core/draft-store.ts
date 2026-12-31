@@ -41,6 +41,7 @@
  */
 import type { OrderingChannel } from '@medalsocial/sdk';
 import { parseChannel, parseTable } from './deep-link';
+import { firstSentLanguage } from './sent-language';
 
 export const DRAFT_VERSION = 1;
 export const DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -407,7 +408,11 @@ export function createDraftStore(options: DraftStoreOptions): DraftStore {
   }
 
   function markSubmitted(): OrderDraft {
-    return write({ ...current(), submitted: true, updatedAt: now() });
+    const draft = current();
+    // Sent before, by a version of this package that sent no language and
+    // remembered none: the retry has to go without one too.
+    if (draft.submitted) firstSentLanguage(draft.idempotencyKey);
+    return write({ ...draft, submitted: true, updatedAt: now() });
   }
 
   return {

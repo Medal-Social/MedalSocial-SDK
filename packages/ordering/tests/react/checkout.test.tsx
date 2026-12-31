@@ -85,6 +85,7 @@ describe('Checkout', () => {
       customer: { name: 'Kari', phone: '912 34 567', email: 'kari@example.com' },
       preferences: { cutlery: false, allergy_note: 'Nuts' },
       payment_method: 'pay_at_counter',
+      locale: 'nb',
     });
     expect(onPlaced).toHaveBeenCalledWith(CREATED);
   });
@@ -485,6 +486,7 @@ describe('Checkout', () => {
     await fillDetails(user, { name: 'Kari', phone: '91234567' }, 'Name', 'Mobile number');
     await user.click(screen.getByRole('button', { name: /Pay with Vipps/ }));
     expect(onPlace.mock.calls[0]?.[0].timing).toBeUndefined();
+    expect(onPlace.mock.calls[0]?.[0].locale).toBe('en');
   });
 
   it('refuses an allergy note over the limit before sending', async () => {

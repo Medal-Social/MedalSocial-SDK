@@ -316,6 +316,28 @@ describe('POST /api/booking/create', () => {
     expect('ad_source' in submittedBody()).toBe(false);
   });
 
+  it('forwards the page language to Medal, outside the idempotency key', async () => {
+    await POST(nonceRequest());
+    await POST(nonceRequest({ locale: 'en-GB' }));
+
+    expect('locale' in submittedBody()).toBe(false);
+    expect(vi.mocked(createBooking).mock.calls[1][0].locale).toBe('en-GB');
+    expect(keyOf(1)).toBe(keyOf(0));
+  });
+
+  it.each([
+    ['words', 'English please'],
+    ['an empty string', ''],
+    ['more than 35 characters', `en-${'abcdefgh-'.repeat(4)}abc`],
+    ['null', null],
+    ['an object', { locale: 'en' }],
+  ])('drops a language that is %s and books anyway', async (_, locale) => {
+    const response = await POST(nonceRequest({ locale }));
+
+    expect(response.status).toBe(201);
+    expect('locale' in submittedBody()).toBe(false);
+  });
+
   it('still books without a nonce, one key per request', async () => {
     // An older wizard, or anything that is not the wizard. It loses the
     // guarantee, not the appointment: refusing it would turn a missing nicety
