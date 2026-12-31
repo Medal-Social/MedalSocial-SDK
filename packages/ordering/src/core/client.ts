@@ -93,10 +93,13 @@ let sentLanguage: SentLanguage | null = null;
  */
 function inFirstLanguage(request: PlaceOrderRequest, key: string): PlaceOrderRequest {
   let sent = sentLanguage;
-  try {
-    sent = JSON.parse(window.localStorage.getItem(SENT_LANGUAGE_KEY) ?? 'null') ?? sent;
-  } catch {
-    // No storage, or not ours: what this page remembers.
+  // What this page remembers first: a full storage may still hold an older order's.
+  if (sent?.key !== key) {
+    try {
+      sent = JSON.parse(window.localStorage.getItem(SENT_LANGUAGE_KEY) ?? 'null');
+    } catch {
+      sent = null;
+    }
   }
   if (sent?.key === key) return { ...request, locale: sent.locale };
   sentLanguage = { key, locale: request.locale };

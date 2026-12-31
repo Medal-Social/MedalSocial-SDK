@@ -69,6 +69,17 @@ it('remembers it on the page when storage is blocked', async () => {
   expect(languages()).toEqual(['nb', 'nb']);
 });
 
+it('remembers it on the page when storage is full and still holds an earlier order', async () => {
+  const order = await page();
+  await order('cart-1', 'nb');
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('full');
+  });
+  await order('cart-2', 'nb');
+  await order('cart-2', 'en');
+  expect(languages()).toEqual(['nb', 'nb', 'nb']);
+});
+
 it.each(['not json', '7', '"text"', '[]'])('ignores a stored value that is %s', async (value) => {
   window.localStorage.setItem('medal-ordering:sent-language', value);
   await (await page())('cart-1', 'en');

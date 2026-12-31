@@ -2644,6 +2644,19 @@ describe('a stored visit and who opens the wizard', () => {
     ]);
   });
 
+  it('sends no language for a try released before the wizard sent one', async () => {
+    const { bodies } = stubApi();
+    const { nonce } = attempts.readAttempt();
+    attempts.releasePending(attempts.readAttempt());
+    const result = await settle({});
+    await act(
+      async () =>
+        void (await result.current.submit({ ...PENDING.submission, submissionNonce: nonce }))
+    );
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toHaveProperty('locale');
+  });
+
   it('knows an account by its marker, whatever its address and phone are now', async () => {
     stubApi();
     attempts.rememberConfirmed(attempts.readAttempt(), CONFIRMED, 'marker');
