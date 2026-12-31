@@ -100,7 +100,8 @@ export interface ConfirmedBooking {
 export interface BookingAttempt {
   nonce: string;
   /**
-   * The account that sent it (`accountMarker`). Absent or `null`: a guest.
+   * The account that sent it (`accountMarker`), kept when it is released.
+   * Absent or `null`: a guest.
    */
   owner?: string | null;
   /**
@@ -268,13 +269,20 @@ export function createAttemptStore(namespace: string): AttemptStore {
     unanswered = false,
     locale: string | null = null
   ): void {
-    write({ nonce: attempt.nonce, adClick, adSource, locale, ...(unanswered ? notice() : {}) });
+    write({
+      nonce: attempt.nonce,
+      adClick,
+      adSource,
+      locale,
+      ...storedOwner(),
+      ...(unanswered ? { unanswered: true } : {}),
+    });
   }
 
-  /** The «may be booked» flag, with whose visit it is about. */
-  function notice(): Pick<BookingAttempt, 'owner' | 'unanswered'> {
+  /** Whose the stored visit is. */
+  function storedOwner(): Pick<BookingAttempt, 'owner'> {
     const owner = readStored()?.owner;
-    return { ...(owner ? { owner } : {}), unanswered: true };
+    return owner ? { owner } : {};
   }
 
   function dismissUnanswered(): void {
@@ -293,13 +301,13 @@ export function createAttemptStore(namespace: string): AttemptStore {
    */
   function clearAttempt(unanswered = false): void {
     if (typeof window === 'undefined') return;
-    const kept = unanswered ? notice() : null;
+    const kept = unanswered ? storedOwner() : null;
     try {
       window.sessionStorage.removeItem(STORAGE_KEY);
     } catch {
       // Nothing to do, and nothing worth failing a booking over.
     }
-    if (kept !== null) write({ nonce: crypto.randomUUID(), ...kept });
+    if (kept !== null) write({ nonce: crypto.randomUUID(), ...kept, unanswered: true });
   }
 
   return {
