@@ -144,6 +144,7 @@ describe('Checkout — delivery', () => {
     await user.click(button);
     expect(onPlace).toHaveBeenCalledWith({
       channel: 'delivery',
+      locale: 'nb',
       lines: [
         { product_id: 'burger', quantity: 1, option_ids: ['large'] },
         { product_id: 'water', quantity: 2, option_ids: [] },

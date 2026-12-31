@@ -4832,6 +4832,14 @@ components:
           oneOf:
             - $ref: "#/components/schemas/BookingAdSourceInput"
             - type: "null"
+        locale:
+          description: >-
+            The language of the page the customer is on, as a language tag
+            (`nb`, `en-GB`). Their e-mails about this are written in it. A
+            language Medal Social does not write in is ignored, never a 400,
+            and without the field the business's own language is used.
+          type: string
+          maxLength: 35
     BookingAdSourceInput:
       type: object
       required: [network]
@@ -7496,6 +7504,14 @@ components:
         note:
           type: string
           maxLength: 5000
+        locale:
+          description: >-
+            The language of the page the customer is on, as a language tag
+            (`nb`, `en-GB`). Their e-mails about this are written in it. A
+            language Medal Social does not write in is ignored, never a 400,
+            and without the field the business's own language is used.
+          type: string
+          maxLength: 35
         consent_accepted:
           description: >-
             Must be literally `true`. The guardian has to actively consent
@@ -8513,6 +8529,14 @@ components:
             Not on their profile: 422 `SAVED_ADDRESS_NOT_FOUND`.
           type: string
           maxLength: 64
+        locale:
+          description: >-
+            The language of the page the customer is on, as a language tag
+            (`nb`, `en-GB`). Their e-mails about this are written in it. A
+            language Medal Social does not write in is ignored, never a 400,
+            and without the field the business's own language is used.
+          type: string
+          maxLength: 35
         payment_method:
           $ref: "#/components/schemas/OrderingPaymentMethod"
         return_url:

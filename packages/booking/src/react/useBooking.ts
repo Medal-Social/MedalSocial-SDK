@@ -31,6 +31,7 @@ import { adClickOf, type BookingAdClick } from '../core/ad-click';
 import { adSourceOf, type BookingAdSource } from '../core/ad-source';
 import type { AgeRange } from '../core/age';
 import { ATTEMPT_TTL_MS, type BookingAttempt, type SubmittedVisit } from '../core/attempt-store';
+import { customerLocaleOf } from '../core/customer-locale';
 import { serviceMatches } from '../core/deep-link';
 import { stylistDisplayName } from '../core/display-name';
 import { DRAFT_MAX_AGE_MS, type WizardDraft, type WizardDraftItem } from '../core/draft-store';
@@ -1270,8 +1271,14 @@ export function useBooking(options: UseBookingOptions) {
       if (sent !== undefined) {
         // It keeps its nonce only, as on `accountRequired`: the same parent's
         // resend must meet it.
-        const { adClick, adSource } = sent.submission;
-        kit.attempts.releasePending(stored, adClick ?? null, adSource ?? null, true);
+        const { adClick, adSource, locale } = sent.submission;
+        kit.attempts.releasePending(
+          stored,
+          adClick ?? null,
+          adSource ?? null,
+          true,
+          locale ?? null
+        );
         stored = kit.attempts.readAttempt();
         // Probably the same person, whose session ran out or began between two
         // loads: the same hour with no name on the screen, and the login again
@@ -2099,11 +2106,18 @@ export function useBooking(options: UseBookingOptions) {
       released.adClick !== undefined && released.nonce === body.submissionNonce
         ? adSourceOf(released.adSource)
         : siteAdSource(options.adSource);
+    // The language the visitor reads the page in, for their e-mails. The
+    // released try's stands too, though they may have switched since.
+    const locale =
+      released.adClick !== undefined && released.nonce === body.submissionNonce
+        ? customerLocaleOf(released.locale)
+        : customerLocaleOf(config.locale);
     const submitted: BookingSubmission = {
       ...body,
       ...(googleReferral === null ? {} : { googleReferral }),
       ...(adClick === null ? {} : { adClick }),
       ...(adSource === null ? {} : { adSource }),
+      ...(locale === null ? {} : { locale }),
     };
     await send(submitted, {
       items: state.items,
@@ -2168,7 +2182,8 @@ export function useBooking(options: UseBookingOptions) {
               current,
               submission.adClick ?? null,
               submission.adSource ?? null,
-              warned || resent
+              warned || resent,
+              submission.locale ?? null
             );
           } else kit.attempts.clearAttempt(warned);
           setPendingAttempt(null);

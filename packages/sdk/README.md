@@ -284,6 +284,10 @@ const { data: created } = await medal.bookings.create(
 // utm_campaign). No click id and no cookie, so it can be sent for every
 // visitor. A value of another shape is ignored. Sites using
 // @medalsocial/booking pass it to the wizard as adSource.
+// locale is optional: the language of the page the customer is on ('nb',
+// 'en-GB'). Their e-mails about the booking are written in it. Also on
+// bookings.events.register and ordering.orders.create. An unknown language is
+// ignored. @medalsocial/booking and @medalsocial/ordering send it themselves.
 
 // created.bookings[i].manage_token is returned EXACTLY ONCE (only its hash is
 // stored, and an idempotent replay omits it) — persist it for the manage link.

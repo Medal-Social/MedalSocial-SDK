@@ -2608,11 +2608,39 @@ describe('a stored visit and who opens the wizard', () => {
       );
     await submit('40000000');
     expect(result.current.state.error).toBe('conflict');
-    expect(attempts.readAttempt()).toEqual({ nonce, adClick: null, adSource: null });
+    expect(attempts.readAttempt()).toEqual({
+      nonce,
+      adClick: null,
+      adSource: null,
+      locale: 'nb-NO',
+    });
     await submit('40000001');
     expect(bodies).toEqual([
       expect.objectContaining({ contact: { phone: '40000000' } }),
       expect.objectContaining({ contact: { phone: '40000001' } }),
+    ]);
+  });
+
+  it('sends the page language, and keeps the first one for a try sent again under its nonce', async () => {
+    const { bodies } = stubApi({ create: { status: 429, body: { error: 'rateLimited' } } });
+    const english = await settle({ config: { ...PARITY_CONFIG, locale: 'en-GB' } });
+    const { nonce } = attempts.readAttempt();
+    const submission = { ...PENDING.submission, submissionNonce: nonce };
+    await act(async () => void (await english.current.submit(submission)));
+    expect(attempts.readAttempt()).toMatchObject({ nonce, locale: 'en-GB' });
+
+    // The visitor switches to the Norwegian page before trying again.
+    const norwegian = await settle({ config: { ...PARITY_CONFIG, locale: 'nb-NO' } });
+    await act(async () => void (await norwegian.current.submit(submission)));
+    // Another submission is a visit of its own, in the language it is made in.
+    await act(
+      async () =>
+        void (await norwegian.current.submit({ ...submission, submissionNonce: 'another' }))
+    );
+    expect(bodies.map((body) => (body as { locale?: string }).locale)).toEqual([
+      'en-GB',
+      'en-GB',
+      'nb-NO',
     ]);
   });
 
@@ -2700,6 +2728,7 @@ describe('a stored visit and who opens the wizard', () => {
         nonce,
         adClick: null,
         adSource: null,
+        locale: null,
         unanswered: true,
         ...(owner === null ? {} : { owner }),
       });
@@ -2773,6 +2802,7 @@ describe('a stored visit and who opens the wizard', () => {
       nonce,
       adClick: null,
       adSource: null,
+      locale: null,
       owner: SOMEBODY,
       unanswered: true,
     });
