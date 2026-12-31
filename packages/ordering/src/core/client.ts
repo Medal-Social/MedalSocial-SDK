@@ -17,6 +17,7 @@ import type {
   OrderingOrderStatusView,
 } from '@medalsocial/sdk';
 import type { OrderingRouteError, PlaceOrderRequest } from './checkout';
+import { firstSentLanguage } from './sent-language';
 
 export type RouteResult<T> = { ok: true; data: T } | { ok: false; error: OrderingRouteError };
 
@@ -80,49 +81,19 @@ export interface PlaceOrderOptions {
   signal?: AbortSignal;
 }
 
-const SENT_LANGUAGE_KEY = 'medal-ordering:sent-language';
-type SentLanguage = { key: string; locale?: string };
-let sentLanguage: SentLanguage | null = null;
-
-/**
- * The request with the language its key was FIRST sent with. The cart's key
- * outlives a switch to another language, and Medal refuses a key with another
- * body, so a retry after the switch would not find the order already placed.
- * One record (the last key), kept where the cart draft is; in memory when
- * storage cannot be used.
- */
-function inFirstLanguage(request: PlaceOrderRequest, key: string): PlaceOrderRequest {
-  let sent = sentLanguage;
-  // What this page remembers first: a full storage may still hold an older order's.
-  if (sent?.key !== key) {
-    try {
-      sent = JSON.parse(window.localStorage.getItem(SENT_LANGUAGE_KEY) ?? 'null');
-    } catch {
-      sent = null;
-    }
-  }
-  if (sent?.key === key) return { ...request, locale: sent.locale };
-  sentLanguage = { key, locale: request.locale };
-  try {
-    window.localStorage.setItem(SENT_LANGUAGE_KEY, JSON.stringify(sentLanguage));
-  } catch {
-    // Kept in memory.
-  }
-  return request;
-}
-
 /**
  * Post the order. Send the SAME key for a retry of the same cart (the draft
  * store keeps it until the cart changes), so a lost answer never places the
  * order twice. A retry keeps the `locale` its key was first sent with.
  */
 export function placeOrder(options: PlaceOrderOptions): Promise<RouteResult<OrderingOrderCreated>> {
+  const locale = firstSentLanguage(options.idempotencyKey, options.request.locale);
   return call<OrderingOrderCreated>(
     options.url,
     {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'idempotency-key': options.idempotencyKey },
-      body: JSON.stringify(inFirstLanguage(options.request, options.idempotencyKey)),
+      body: JSON.stringify({ ...options.request, locale }),
     },
     options.signal
   );

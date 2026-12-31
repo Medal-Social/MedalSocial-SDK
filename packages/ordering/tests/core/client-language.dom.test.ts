@@ -49,6 +49,50 @@ it('sends a changed cart, which has a new key, in the language it is ordered in'
   expect(languages()).toEqual(['nb', 'en']);
 });
 
+it.each([['the same page'], ['a reload']])(
+  'keeps the language of one cart while another is ordered: %s',
+  async (after) => {
+    let order = await page();
+    await order('oslo', 'nb');
+    await order('bergen', 'ar');
+    if (after === 'a reload') order = await page();
+    await order('oslo', 'en');
+    await order('bergen', 'en');
+    expect(languages()).toEqual(['nb', 'ar', 'nb', 'ar']);
+  }
+);
+
+it('remembers the last ten carts', async () => {
+  const order = await page();
+  for (let i = 1; i <= 11; i++) await order(`cart-${i}`, 'nb');
+  await order('cart-2', 'en');
+  await order('cart-1', 'en');
+  expect(languages().slice(11)).toEqual(['nb', 'en']);
+});
+
+it('sends no language for a cart an older version of the package already sent', async () => {
+  const order = await page();
+  const { createDraftStore } = await import('../../src/core/draft-store');
+  const store = createDraftStore({ site: 'demo', locationId: 'oslo' });
+  store.addLine({ itemId: 'water', quantity: 1, selections: {} });
+  // First try, by the version that remembered no language.
+  const { idempotencyKey } = store.markSubmitted();
+  // The retry, after the site was updated.
+  store.markSubmitted();
+  await order(idempotencyKey, 'nb');
+  expect(languages()).toEqual([undefined]);
+});
+
+it('keeps the language of a retry the draft store marks again', async () => {
+  const order = await page();
+  const { createDraftStore } = await import('../../src/core/draft-store');
+  const store = createDraftStore({ site: 'demo', locationId: 'oslo' });
+  store.addLine({ itemId: 'water', quantity: 1, selections: {} });
+  await order(store.markSubmitted().idempotencyKey, 'nb');
+  await order(store.markSubmitted().idempotencyKey, 'en');
+  expect(languages()).toEqual(['nb', 'nb']);
+});
+
 it('keeps a first try without a language without one', async () => {
   const order = await page();
   await order('cart-1');
@@ -80,8 +124,11 @@ it('remembers it on the page when storage is full and still holds an earlier ord
   expect(languages()).toEqual(['nb', 'nb', 'nb']);
 });
 
-it.each(['not json', '7', '"text"', '[]'])('ignores a stored value that is %s', async (value) => {
-  window.localStorage.setItem('medal-ordering:sent-language', value);
-  await (await page())('cart-1', 'en');
-  expect(languages()).toEqual(['en']);
-});
+it.each(['not json', '7', 'null', '"text"', '[]', '[null, 7]', '{"key":"cart-1"}'])(
+  'ignores a stored value that is %s',
+  async (value) => {
+    window.localStorage.setItem('medal-ordering:sent-language', value);
+    await (await page())('cart-1', 'en');
+    expect(languages()).toEqual(['en']);
+  }
+);
