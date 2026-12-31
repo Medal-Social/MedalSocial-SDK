@@ -282,6 +282,13 @@ export interface CreateBookingInput {
    * network in the Ads report. `null`, or leaving it out, means no ad.
    */
   ad_source?: BookingAdSourceInput | null;
+  /**
+   * The language of the page the customer is on, as a language tag (`nb`,
+   * `en-GB`). Their e-mails about the booking are written in it. A language Medal
+   * Social does not write in is ignored, never a 400, and without the field
+   * the business's own language is used.
+   */
+  locale?: string;
 }
 
 /**
@@ -735,6 +742,13 @@ export interface RegisterBookingEventInput {
   child: RegisterBookingEventChildInput;
   service_id: string;
   note?: string;
+  /**
+   * The language of the page the customer is on, as a language tag (`nb`,
+   * `en-GB`). Their e-mails about the registration are written in it. A language Medal
+   * Social does not write in is ignored, never a 400, and without the field
+   * the business's own language is used.
+   */
+  locale?: string;
   /**
    * REQUIRED, and must be `true`. Mirrors {@link StartBookingPaymentInput.terms_accepted}:
    * the guardian has to actively consent before the registration is recorded.

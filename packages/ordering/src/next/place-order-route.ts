@@ -26,7 +26,8 @@
  *   is refused, not dropped. A delivery must be Vipps and carry `delivery`
  *   (the address and quote ids of 1–64 characters, and floor and door code
  *   of up to 20 and the courier note of up to 500, as text); no other
- *   channel may.
+ *   channel may. `locale`, the language of the guest's e-mails, is left out
+ *   when it is not a language tag.
  *
  * The route adds `location_id` from `location` and, for Vipps (so every
  * delivery), `return_url`
@@ -132,6 +133,9 @@ const MAX_DELIVERY_ID_LENGTH = 64;
 const MAX_FLOOR_LENGTH = 20;
 const MAX_DOOR_CODE_LENGTH = 20;
 const MAX_DELIVERY_COMMENT_LENGTH = 500;
+
+/** A language tag (`nb`, `en-GB`), at most the 35 characters Medal takes. */
+const LANGUAGE_TAG = /^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
 
 const CHANNELS: readonly PlaceOrderRequest['channel'][] = ['dine_in', 'takeaway', 'delivery'];
 const PAYMENT_METHODS: readonly OrderingPaymentMethod[] = ['pay_at_counter', 'vipps'];
@@ -240,6 +244,7 @@ function parsePlaceOrder(value: unknown): PlaceOrderRequest | null {
       'preferences',
       'payment_method',
       'delivery',
+      'locale',
     ])
   ) {
     return null;
@@ -284,6 +289,8 @@ function parsePlaceOrder(value: unknown): PlaceOrderRequest | null {
       no_contact: preferences.no_contact as boolean | undefined,
       include_allergy_note: preferences.include_allergy_note as boolean | undefined,
     }),
+    // Only picks the words of the guest's e-mails, so a bad one is left out, not refused.
+    locale: isString(value.locale) && LANGUAGE_TAG.test(value.locale) ? value.locale : undefined,
   });
   // `delivery` comes with the delivery channel only, and that channel is Vipps only.
   if (channel !== 'delivery') {

@@ -2622,6 +2622,8 @@ export interface components {
       ad_click?: components["schemas"]["BookingAdClickInput"] | null;
       /** @description The ad the booking came from, as the site read it off its own landing link. Not a click id and not read from a cookie, so it can be sent for every visitor. Medal Social stores it on the booking and counts the booking for that network in the Ads report. A value of another shape is ignored, never a 400. */
       ad_source?: components["schemas"]["BookingAdSourceInput"] | null;
+      /** @description The language of the page the customer is on, as a language tag (`nb`, `en-GB`). Their e-mails about this are written in it. A language Medal Social does not write in is ignored, never a 400, and without the field the business's own language is used. */
+      locale?: string;
     };
     BookingAdSourceInput: {
       /** @enum {string} */
@@ -3860,6 +3862,8 @@ export interface components {
       child: components["schemas"]["RegisterBookingEventChildInput"];
       service_id: string;
       note?: string;
+      /** @description The language of the page the customer is on, as a language tag (`nb`, `en-GB`). Their e-mails about this are written in it. A language Medal Social does not write in is ignored, never a 400, and without the field the business's own language is used. */
+      locale?: string;
       /**
        * @description Must be literally `true`. The guardian has to actively consent before the registration is recorded, so omitting it or sending `false` is a 400.
        * @constant
@@ -4061,7 +4065,7 @@ export interface components {
     PortalVippsStartInput: {
       /** @description An `https` URL under one of the workspace's own sites. */
       return_url: string;
-      /** @description An opaque per-attempt value the site's server keeps in the customer's browser and sends again on `verifyPortalVippsLink`, so a `confirm_email` link can only be confirmed in the browser that started the login. */
+      /** @description An opaque per-attempt value the site's server keeps in the customer's browser and sends again on `exchangePortalVipps` or `verifyPortalVippsLink`, so the login can only be finished in the browser that started it. */
       browser_binding?: string;
       locale?: components["schemas"]["PortalLocale"];
     };
@@ -4080,6 +4084,8 @@ export interface components {
     PortalVippsExchangeInput: {
       /** @description The single-use grant the callback appended to your return URL. */
       grant: string;
+      /** @description The value sent as `browser_binding` when this login started, read back from the customer's cookie. Strongly recommended: the grant is then exchangeable only for the browser that started the login. A value that does not match is `404 GRANT_NOT_FOUND` and uses the grant up. */
+      browser_binding?: string;
     };
     /** @description A portal session minted from a Vipps login. */
     PortalVippsSession: {
@@ -4381,6 +4387,8 @@ export interface components {
       preferences: components["schemas"]["OrderingOrderPreferences"];
       /** @description Delivery: the `id` of one of the logged-in customer's saved addresses (needs `X-Portal-Session`). It is the delivery address: `delivery.quote_id` must be quoted for its `address_id`, and its floor, comment and door code apply unless `delivery` types them. Not on their profile: 422 `SAVED_ADDRESS_NOT_FOUND`. */
       saved_address_id?: string;
+      /** @description The language of the page the customer is on, as a language tag (`nb`, `en-GB`). Their e-mails about this are written in it. A language Medal Social does not write in is ignored, never a 400, and without the field the business's own language is used. */
+      locale?: string;
       payment_method: components["schemas"]["OrderingPaymentMethod"];
       /**
        * Format: uri

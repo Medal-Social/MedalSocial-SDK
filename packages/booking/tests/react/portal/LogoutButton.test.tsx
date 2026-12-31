@@ -12,8 +12,10 @@ const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('../../../src/react/portal/leave', () => ({ leavePortal: vi.fn() }));
 
+import { createStores } from '../../../src/core/stores';
 import { leavePortal as leaveMinSide } from '../../../src/react/portal/leave';
 import { PortalLogoutButton } from '../../../src/react/portal/wired';
+import { PARITY_CONFIG } from '../../support/parity-config';
 import { Kit } from './harness';
 
 const logoutAction = vi.fn();
@@ -37,6 +39,31 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+/** A visit this tab still remembers: names and a manage link. */
+function rememberVisitor() {
+  const stores = createStores(PARITY_CONFIG.storageNamespace);
+  stores.rememberConfirmed(stores.readAttempt(), {
+    bookings: [{ id: 'bk-1', manageHref: '/bestill/administrer/t1' }],
+    submitted: {
+      items: [],
+      startTs: 1,
+      partyMode: 'sequential',
+      resourceIds: [],
+      stylistNames: [],
+    },
+  });
+  stores.stashDraft({
+    items: [{ serviceId: 'svc-1', bookedForName: 'Jonas', bookedForBirthYear: 2018 }],
+    resourceId: null,
+    partyMode: 'sequential',
+    startTs: null,
+    resolvedResourceId: null,
+    partyResourceIds: null,
+  });
+  stores.stashRebookWho('Jonas');
+  expect(Object.keys(window.sessionStorage)).toHaveLength(3);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(logoutAction).mockResolvedValue({ data: { ok: true } });
@@ -52,6 +79,7 @@ describe('LogoutButton', () => {
     vi.mocked(leaveMinSide).mockImplementation(() => {
       order.push('leave');
     });
+    rememberVisitor();
     render(<LogoutButton />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Logg ut' }));
@@ -59,6 +87,8 @@ describe('LogoutButton', () => {
     await waitFor(() => expect(leaveMinSide).toHaveBeenCalledTimes(1));
     expect(leaveMinSide).toHaveBeenCalledWith('/');
     expect(order).toEqual(['action', 'leave']);
+    // A shared device: nothing of this visitor is left for the next one.
+    expect(window.sessionStorage).toHaveLength(0);
     expect(router.push).not.toHaveBeenCalled();
     expect(router.refresh).not.toHaveBeenCalled();
   });

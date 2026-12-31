@@ -441,7 +441,9 @@ export const POST = createDeliveryQuoteRoute({
   `Idempotency-Key` (`placeOrder` in `/core` does both). The route refuses a
   cross-origin `Origin` (403), anything but JSON (415), a missing key (400), a
   body over 32 KB (413), a body still arriving after 10 s or abandoned (408), and any key a `PlaceOrderRequest` does not have — a
-  price, `location_id`, `return_url` — (400). It adds `location_id` and, for
+  price, `location_id`, `return_url` — (400). `locale` is the language of the
+  guest's e-mails (`Checkout` sends its own); a value that is not a language
+  tag is left out, never refused. It adds `location_id` and, for
   Vipps, `return_url` from its own options, forwards the guest's IP for
   Medal's per-IP limit only from your `clientIp(request)` (no header is
   trusted by default — a guest can forge any of them; on Cloudflare pass

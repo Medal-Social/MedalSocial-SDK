@@ -96,10 +96,20 @@ describe('createPlaceOrderRoute — success', () => {
       customer: { name: 'Kari', phone: '+4791234567', email: 'kari@example.no' },
       preferences: { cutlery: false, allergy_note: 'nuts', no_contact: true },
       payment_method: 'pay_at_counter',
+      locale: 'en-GB',
     };
     await POST(post(full));
     expect(sent(create).input).toEqual({ ...full, location_id: 'loc_1' });
   });
+
+  it.each([['English please'], [''], [null], [7], [`en-${'abcdefgh-'.repeat(4)}abc`]])(
+    'leaves out %j as the language and places the order',
+    async (locale) => {
+      const { POST, create } = setup();
+      expect((await POST(post({ ...ORDER, locale }))).status).toBe(201);
+      expect(sent(create).input).toEqual({ ...ORDER, location_id: 'loc_1' });
+    }
+  );
 
   it('takes preferences without cutlery, and include_allergy_note', async () => {
     const { POST, create } = setup();

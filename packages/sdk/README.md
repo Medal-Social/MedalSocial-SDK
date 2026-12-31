@@ -284,6 +284,10 @@ const { data: created } = await medal.bookings.create(
 // utm_campaign). No click id and no cookie, so it can be sent for every
 // visitor. A value of another shape is ignored. Sites using
 // @medalsocial/booking pass it to the wizard as adSource.
+// locale is optional: the language of the page the customer is on ('nb',
+// 'en-GB'). Their e-mails about the booking are written in it. Also on
+// bookings.events.register and ordering.orders.create. An unknown language is
+// ignored. @medalsocial/booking and @medalsocial/ordering send it themselves.
 
 // created.bookings[i].manage_token is returned EXACTLY ONCE (only its hash is
 // stored, and an idempotent replay omits it) — persist it for the manage link.
@@ -628,7 +632,7 @@ redirect(start.authorize_url);        // never cache it — it carries a one-tim
 
 // 3a. Your server exchanges the grant. Single-use: a second exchange answers
 //     404 GRANT_NOT_FOUND, which is also the answer for an expired grant.
-const { data: session } = await medal.portal.login.vipps.exchange({ grant });
+const { data: session } = await medal.portal.login.vipps.exchange({ grant, browser_binding });
 // -> same HttpOnly cookie as the e-mail flow; session.expires_at_iso is the ISO twin
 
 // 3b. ?vipps=confirm_email: the customer matched one existing contact that could
@@ -642,10 +646,11 @@ const { data: linked } = await medal.portal.login.vipps.verifyLink({ link, code,
 ```
 
 Pass the same `browser_binding` (an opaque 32–128 character value your server
-also sets as an HttpOnly SameSite=Lax cookie) to `vipps.start` and
-`vipps.verifyLink` to tie a `confirm_email` link to the browser that started
-the login — optional, recommended, and required on `verifyLink` once `start`
-carried one. `vipps.start` also takes `locale` (`'no' | 'en'`) for that code
+also sets as an HttpOnly SameSite=Lax cookie) to `vipps.start`, then to
+`vipps.exchange` or `vipps.verifyLink`, to tie the login to the browser that
+started it. Optional, strongly recommended, and required on `verifyLink` once
+`start` carried one. If the cookie is missing when the customer comes back, do
+not exchange the grant: start a new login. `vipps.start` also takes `locale` (`'no' | 'en'`) for that code
 e-mail. Strip `grant`, `link` and `to` from the address bar straight away and
 keep them out of analytics and logs.
 

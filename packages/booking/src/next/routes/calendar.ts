@@ -64,7 +64,7 @@ export async function calendarRoute(
   }
   // The dispatcher counted one; a family file is one Medal read per person.
   for (let extra = 1; extra < tokens.length; extra += 1) {
-    if (rt.options.rateLimit && (await rt.options.rateLimit('booking/calendar', request))) {
+    if (rt.rateLimit && (await rt.rateLimit('booking/calendar', request))) {
       return refusal('rateLimited', 429);
     }
   }

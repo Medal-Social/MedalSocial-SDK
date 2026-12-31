@@ -30,6 +30,7 @@ import { readBookingPolicy } from './policy';
 import { policySeed } from './policy-window';
 import { PortalSessionExpiredError } from './portal/medal-portal';
 import type { VippsLinkFlash } from './portal/vipps-flash';
+import { isRateLimited } from './rate-limit';
 import { portalEnabled } from './routes/vipps-return';
 import type { BookingRuntime } from './runtime';
 import type { BookingSeed } from './seed';
@@ -200,6 +201,9 @@ export async function loadManagePage(
   const contact = contactOf(rt, switches);
   const bookingHref = bookingHrefOf(rt, switches);
   const selfManagePath = rt.paths.managePath(token);
+  if (await isRateLimited(rt, 'booking/manage')) {
+    return { kind: 'unreachable', retryHref: selfManagePath, contact };
+  }
 
   let summary: Awaited<ReturnType<BookingRuntime['medal']['getManage']>> | null = null;
   try {

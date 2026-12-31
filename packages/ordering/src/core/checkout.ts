@@ -50,6 +50,12 @@ export interface PlaceOrderBase {
   lines: OrderingOrderLineInput[];
   customer: OrderingOrderCustomer;
   preferences: OrderingOrderPreferences;
+  /**
+   * The language of the page the guest orders on, as a language tag (`nb`,
+   * `en-GB`): their e-mails about the order are written in it. `Checkout`
+   * fills it from its `locale`. Not a language tag: left out, never refused.
+   */
+  locale?: string;
 }
 
 /**

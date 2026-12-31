@@ -130,7 +130,10 @@ export interface CheckoutProps {
   onRefused?: (error: OrderingRouteError) => void;
   /** What the form starts with (a returning guest's details). */
   initial?: CheckoutDetails;
-  /** BCP 47. Default `nb`. */
+  /**
+   * BCP 47. Default `nb`. Sent with the order too: the guest's e-mails are
+   * written in this language.
+   */
   locale?: string;
   /** Default `createMoney({ locale })`. */
   money?: Money;
@@ -489,6 +492,7 @@ export function Checkout({
         ...(note ? { allergy_note: note } : {}),
         ...(isDelivery ? { no_contact: contactless } : {}),
       },
+      locale,
     };
     // A delivery without a price is never sent (the button waits for one; Enter does not).
     const request: PlaceOrderRequest | null =

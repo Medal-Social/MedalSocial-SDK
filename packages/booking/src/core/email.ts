@@ -6,10 +6,16 @@
  * Loose on purpose: the only job is to refuse an address that cannot receive
  * anything. A stricter pattern rejects real addresses.
  */
-export const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Whether `value`, trimmed, is a non-blank address of that shape. */
+/** The longest address the engine stores. */
+const EMAIL_MAX_LENGTH = 320;
+
+/**
+ * Whether `value`, trimmed, is a non-blank address of that shape. The length
+ * is checked FIRST: the pattern's cost grows with the square of its input.
+ */
 export function isEmailAddress(value: string): boolean {
   const trimmed = value.trim();
-  return trimmed.length > 0 && EMAIL_SHAPE.test(trimmed);
+  return trimmed.length > 0 && trimmed.length <= EMAIL_MAX_LENGTH && EMAIL_SHAPE.test(trimmed);
 }

@@ -1,5 +1,8 @@
 import { MedalApiError } from '@medalsocial/sdk';
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/headers', () => ({ headers: vi.fn(async () => new Headers()), cookies: vi.fn() }));
+
 import { loadBookingPage, loadManagePage, loadPortalPage } from '../../src/next/loaders';
 import { PortalSessionExpiredError } from '../../src/next/portal/medal-portal';
 import { testLogger, testRuntime } from '../support/next-runtime';
@@ -162,6 +165,17 @@ describe('loadManagePage', () => {
       selfManagePath: '/bestill/administrer/tok%2Fen',
       bookingHref: '/bestill',
     });
+  });
+
+  it('is unreachable, asking Medal nothing, for a visitor over the rate limit', async () => {
+    const { rt, getManage } = manageRuntime();
+    const rateLimit = vi.fn(() => true);
+    expect(await loadManagePage({ ...rt, rateLimit }, 'tok')).toMatchObject({
+      kind: 'unreachable',
+      retryHref: '/bestill/administrer/tok',
+    });
+    expect(rateLimit).toHaveBeenCalledWith('booking/manage', expect.any(Request));
+    expect(getManage).not.toHaveBeenCalled();
   });
 
   it('points «book again» at the handoff while the manage page itself stays', async () => {

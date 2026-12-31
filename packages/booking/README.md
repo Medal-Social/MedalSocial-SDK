@@ -262,6 +262,9 @@ export const booking = createBookingServer({
     prefix: 'my-site-booking',
     environment: 'production',
   },
+  // Who a visitor is, for the default rate limit. Not needed on Workers. Only a
+  // header your own proxy sets and overwrites; behind Cloudflare it is this one.
+  clientIp: (request) => request.headers.get('cf-connecting-ip'),
 });
 
 // app/api/booking/[...path]/route.ts and app/api/portal/[...path]/route.ts
@@ -290,6 +293,22 @@ export const { GET, POST, DELETE } = booking.handler;
   holds services, stylists, hours and free slots. On Node use
   `memoryCacheAdapter()` for both. Every adapter keeps one contract
   (`tests/next/cache/contract.test.ts`).
+- **Rate limits.** Medal limits each API key, and a site is one key, so one
+  visitor could spend everybody's logins and bookings for the minute. The
+  package therefore limits each visitor (an IPv4, or an IPv6 /64) per minute:
+  10 login calls of each kind, 20 bookings, 30 manage and 30 calendar reads
+  (`DEFAULT_RATE_LIMITS`). It needs to know who the visitor is: on Cloudflare
+  Workers it reads `cf-connecting-ip`; anywhere else pass `clientIp`, or there
+  is no limit and a warning at start. Never name a header a visitor can write.
+  The count is in memory, per isolate or process, so it is a floor: for an
+  exact limit pass `rateLimit(scope, request)` backed by your platform, which
+  replaces it (`false` turns it off).
+- **What the browser keeps.** An unanswered or confirmed booking, a draft and a
+  «book again» name stay in the tab's `sessionStorage`, marked with the account
+  they belong to. Another account never sees them, and logging out or deleting
+  the account in the package's portal clears them. A site with its own logout
+  button clears them with `createStores(storageNamespace)`: `clearAttempt()`,
+  `clearDraft()` and `stashRebookWho(null)`.
 - **Stylist photos.** `/api/booking/avatar/<id>` fetches a stylist's photo
   server-side and serves it from the site with a day of browser cache. It
   fetches only from `avatarHosts` (exact names or `*.` suffixes; default

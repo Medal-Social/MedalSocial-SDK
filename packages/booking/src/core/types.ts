@@ -234,6 +234,13 @@ export interface BookingSubmission {
    * Social.
    */
   adSource?: BookingAdSource;
+  /**
+   * The language of the page the visit was booked on (the wizard's
+   * `config.locale`). Part of the submission like the rest, so a resend
+   * carries the same one. The create route forwards it to Medal Social, which
+   * writes the customer's e-mails in it.
+   */
+  locale?: string;
 }
 
 /**
@@ -244,14 +251,20 @@ export interface BookingSubmission {
  * to hold a Min side cookie, and hands the browser only what a booking form
  * has a use for: the name and number that prefill step 4, the address the
  * confirmation is sent to, and the children whose names step 4 asks for.
- * `contactId`, the marketing flag and the bransjemal labels stay on the server
- * — a prop that travels is a prop in the HTML, and none of those three is
- * anything the wizard renders.
+ * The marketing flag and the bransjemal labels stay on the server
+ * — a prop that travels is a prop in the HTML, and neither is anything the
+ * wizard renders. `contactId` stays too: only a marker of it travels.
  *
  * Nulls stay nulls, as in the portal DTO: `''` would make «Vipps gave us no
  * surname» indistinguishable from «the parent cleared the field».
  */
 export interface BookingGuardian {
+  /**
+   * Whose the tab's stored booking is (`accountMarker` of the `contactId`).
+   * A site that makes its own guardian passes `accountMarker(profile.contactId)`
+   * to match the portal; without it the address is marked instead.
+   */
+  account?: string | null;
   firstName: string | null;
   lastName: string | null;
   email: string;

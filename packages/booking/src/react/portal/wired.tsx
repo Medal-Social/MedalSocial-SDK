@@ -27,6 +27,7 @@ import {
 } from '@medalsocial/meda/booking';
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { accountMarker } from '../../core/account-marker';
 import { labelText } from '../../core/labels';
 import {
   type ActionAnswer,
@@ -34,6 +35,7 @@ import {
   type PortalActions,
   readAction,
 } from '../actions';
+import type { BookingKit } from '../kit';
 import type { ResolvedBooking } from '../Provider';
 import { screenLabels } from '../screen-labels';
 import { agePromptCookie } from './age-prompt';
@@ -46,6 +48,13 @@ interface Wired {
 }
 
 type Ok<T> = Extract<T, { ok: true }>;
+
+/** Everything this tab keeps about the visitor — names, manage links — before they leave. */
+function forgetVisitor(kit: BookingKit): void {
+  kit.attempts.clearAttempt();
+  kit.drafts.clearDraft();
+  kit.rebook.stashRebookWho(null);
+}
 
 /** An action's answer as a meda callback's: `ok(value)`, or the failure. */
 function settleAction<T extends object, R>(
@@ -223,6 +232,7 @@ export function PortalDataControls({
       }
       onDelete={async (confirm) =>
         settleAction(await actions.deleteMe({ confirm }), booking, unreachable, (value) => {
+          forgetVisitor(booking.kit);
           leavePortal(deletedHref, { replace: true });
           return value;
         })
@@ -251,6 +261,7 @@ export function PortalLogoutButton({
         if (!readAction(await actions.logout(), { unreachable: '', invalidInput: '' }).ok) {
           return { ok: false, message: labelText(labels['logout.unreachable']) };
         }
+        forgetVisitor(booking.kit);
         leavePortal(logoutHref);
         return { ok: true };
       }}
@@ -299,8 +310,11 @@ export function PortalChildCards({
   variant,
   empty,
   stylistNames,
+  account,
 }: Wired & {
   kids: ChildSummary[];
+  /** The profile's `contactId`, so a stashed name is theirs alone. */
+  account?: string | null;
   bookingHref?: string;
   variant?: ChildCardsVariant;
   empty?: ReactNode;
@@ -325,7 +339,7 @@ export function PortalChildCards({
         })
       }
       // The name goes through the tab's session store, never the URL.
-      onBook={(child) => kit.rebook.stashRebookWho(child.name)}
+      onBook={(child) => kit.rebook.stashRebookWho(child.name, accountMarker(account))}
     />
   );
 }
@@ -334,7 +348,13 @@ export function PortalRebookCards({
   booking,
   suggestions,
   bookingHref,
-}: Wired & { suggestions: RebookSuggestion[]; bookingHref?: string }) {
+  account,
+}: Wired & {
+  suggestions: RebookSuggestion[];
+  bookingHref?: string;
+  /** The profile's `contactId`, so a stashed name is theirs alone. */
+  account?: string | null;
+}) {
   const { kit } = booking;
   return (
     <RebookCards
@@ -346,7 +366,9 @@ export function PortalRebookCards({
         bookAgainHref(kit.config, bookingHref ?? kit.config.paths.booking, suggestion)
       }
       // Every tap REPLACES the stash — `null` clears it.
-      onRebook={(suggestion) => kit.rebook.stashRebookWho(suggestion.bookedForName)}
+      onRebook={(suggestion) =>
+        kit.rebook.stashRebookWho(suggestion.bookedForName, accountMarker(account))
+      }
     />
   );
 }
