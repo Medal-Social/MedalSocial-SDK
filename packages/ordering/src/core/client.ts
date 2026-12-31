@@ -80,10 +80,38 @@ export interface PlaceOrderOptions {
   signal?: AbortSignal;
 }
 
+const SENT_LANGUAGE_KEY = 'medal-ordering:sent-language';
+type SentLanguage = { key: string; locale?: string };
+let sentLanguage: SentLanguage | null = null;
+
+/**
+ * The request with the language its key was FIRST sent with. The cart's key
+ * outlives a switch to another language, and Medal refuses a key with another
+ * body, so a retry after the switch would not find the order already placed.
+ * One record (the last key), kept where the cart draft is; in memory when
+ * storage cannot be used.
+ */
+function inFirstLanguage(request: PlaceOrderRequest, key: string): PlaceOrderRequest {
+  let sent = sentLanguage;
+  try {
+    sent = JSON.parse(window.localStorage.getItem(SENT_LANGUAGE_KEY) ?? 'null') ?? sent;
+  } catch {
+    // No storage, or not ours: what this page remembers.
+  }
+  if (sent?.key === key) return { ...request, locale: sent.locale };
+  sentLanguage = { key, locale: request.locale };
+  try {
+    window.localStorage.setItem(SENT_LANGUAGE_KEY, JSON.stringify(sentLanguage));
+  } catch {
+    // Kept in memory.
+  }
+  return request;
+}
+
 /**
  * Post the order. Send the SAME key for a retry of the same cart (the draft
  * store keeps it until the cart changes), so a lost answer never places the
- * order twice.
+ * order twice. A retry keeps the `locale` its key was first sent with.
  */
 export function placeOrder(options: PlaceOrderOptions): Promise<RouteResult<OrderingOrderCreated>> {
   return call<OrderingOrderCreated>(
@@ -91,7 +119,7 @@ export function placeOrder(options: PlaceOrderOptions): Promise<RouteResult<Orde
     {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'idempotency-key': options.idempotencyKey },
-      body: JSON.stringify(options.request),
+      body: JSON.stringify(inFirstLanguage(options.request, options.idempotencyKey)),
     },
     options.signal
   );
