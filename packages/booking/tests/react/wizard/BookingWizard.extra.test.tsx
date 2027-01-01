@@ -401,6 +401,43 @@ describe('BookingWizard — the package props', () => {
     expect(onEvent).toHaveBeenCalledWith({ type: 'submit_ok', bookings: 1 });
   });
 
+  it('draws the site’s own content on a confirmation, without an address after a refresh', async () => {
+    stubApi();
+    const confirmationExtra = vi.fn(() => <p>Get the app</p>);
+    attempts.rememberConfirmed(attempts.readAttempt(), {
+      bookings: [{ id: 'bk-1', manageHref: '/bestill/administrer/t1' }],
+      submitted: SUBMITTED(['Theo']),
+    });
+    render(wizard({ confirmationExtra }));
+    const heading = await screen.findByRole('heading', { name: /Timen er bekreftet/ });
+    const own = screen.getByText('Get the app');
+    expect(heading.compareDocumentPosition(own)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Under the calendar link, and before «book again».
+    const calendar = screen.getByRole('link', { name: 'Legg til i kalender' });
+    expect(calendar.compareDocumentPosition(own)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const again = screen.getByRole('button', { name: 'Bestill ny time' });
+    expect(own.compareDocumentPosition(again)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(confirmationExtra).toHaveBeenLastCalledWith({ email: null });
+  });
+
+  it('never passes a logged-in profile off as the address of a stored confirmation', async () => {
+    stubApi();
+    const confirmationExtra = vi.fn(() => null);
+    attempts.rememberConfirmed(
+      attempts.readAttempt(),
+      {
+        bookings: [{ id: 'bk-1', manageHref: '/bestill/administrer/t1' }],
+        submitted: SUBMITTED(['Theo']),
+      },
+      accountMarker(GUARDIAN.email)
+    );
+    render(wizard({ confirmationExtra, guardian: GUARDIAN }));
+    await screen.findByRole('heading', { name: /Timen er bekreftet/ });
+    // The profile is filled in by now, and the visit may have had another address.
+    await act(async () => {});
+    expect(confirmationExtra).toHaveBeenLastCalledWith({ email: null });
+  });
+
   it('gives each line’s calendar entry its own booking id as the UID', async () => {
     stubApi();
     attempts.rememberConfirmed(attempts.readAttempt(), {

@@ -118,6 +118,11 @@ export interface BookingWizardProps extends BookingOverrides {
   /** A monitoring tap: the step the visitor is on, and a submission's outcome. */
   onEvent?: (event: BookingWizardEvent) => void;
   /**
+   * The site's own content on the confirmation, such as a link to an app:
+   * right under the calendar buttons. Drawn also when the page is refreshed.
+   */
+  confirmationExtra?: (visit: ConfirmedVisitInfo) => ReactNode;
+  /**
    * The Google Ads click this visitor arrived with (`gclid`, `gbraid` or
    * `wbraid`), asked for when the booking is sent. Answer `null` until the
    * visitor has agreed to marketing. Sent to Medal Social with the booking.
@@ -129,6 +134,15 @@ export interface BookingWizardProps extends BookingOverrides {
    * cookie, so no consent is needed. Sent to Medal Social with the booking.
    */
   adSource?: Parameters<typeof useBooking>[0]['adSource'];
+}
+
+/** What `confirmationExtra` is told about the visit just booked. */
+export interface ConfirmedVisitInfo {
+  /**
+   * The address the visit was booked with. `null` when none was given, and
+   * after a refresh: the browser never keeps it.
+   */
+  email: string | null;
 }
 
 type BookingGuardianProp = Parameters<typeof useBooking>[0]['guardian'];
@@ -450,7 +464,12 @@ function BookingWizardShell(props: BookingWizardProps) {
 
   if (confirmed !== null) {
     return shell(
-      <ConfirmationStep booking={booking} resolved={resolved} siteUrl={props.siteUrl} />
+      <ConfirmationStep
+        booking={booking}
+        resolved={resolved}
+        siteUrl={props.siteUrl}
+        extra={props.confirmationExtra?.({ email: confirmed.email ?? null })}
+      />
     );
   }
 
@@ -1041,7 +1060,12 @@ function AccountGate({
   );
 }
 
-function ConfirmationStep({ booking, resolved, siteUrl }: StepProps & { siteUrl?: string }) {
+function ConfirmationStep({
+  booking,
+  resolved,
+  siteUrl,
+  extra,
+}: StepProps & { siteUrl?: string; extra?: ReactNode }) {
   const { kit } = booking;
   // Read once, so «today» cannot become «tomorrow» halfway down the card.
   const [now] = useState(() => Date.now());
@@ -1083,6 +1107,7 @@ function ConfirmationStep({ booking, resolved, siteUrl }: StepProps & { siteUrl?
             freeChangeUntilTs: freeUntil !== null && freeUntil > now ? freeUntil : null,
           }
         : {})}
+      afterActions={extra}
       onStartOver={booking.startOver}
       now={now}
       format={kit.format}
