@@ -468,7 +468,7 @@ function BookingWizardShell(props: BookingWizardProps) {
         booking={booking}
         resolved={resolved}
         siteUrl={props.siteUrl}
-        extra={props.confirmationExtra?.({ email: state.contact.email.trim() || null })}
+        extra={props.confirmationExtra?.({ email: confirmed.email ?? null })}
       />
     );
   }

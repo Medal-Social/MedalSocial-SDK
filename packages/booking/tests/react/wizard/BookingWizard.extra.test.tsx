@@ -420,6 +420,24 @@ describe('BookingWizard — the package props', () => {
     expect(confirmationExtra).toHaveBeenLastCalledWith({ email: null });
   });
 
+  it('never passes a logged-in profile off as the address of a stored confirmation', async () => {
+    stubApi();
+    const confirmationExtra = vi.fn(() => null);
+    attempts.rememberConfirmed(
+      attempts.readAttempt(),
+      {
+        bookings: [{ id: 'bk-1', manageHref: '/bestill/administrer/t1' }],
+        submitted: SUBMITTED(['Theo']),
+      },
+      accountMarker(GUARDIAN.email)
+    );
+    render(wizard({ confirmationExtra, guardian: GUARDIAN }));
+    await screen.findByRole('heading', { name: /Timen er bekreftet/ });
+    // The profile is filled in by now, and the visit may have had another address.
+    await act(async () => {});
+    expect(confirmationExtra).toHaveBeenLastCalledWith({ email: null });
+  });
+
   it('gives each line’s calendar entry its own booking id as the UID', async () => {
     stubApi();
     attempts.rememberConfirmed(attempts.readAttempt(), {
