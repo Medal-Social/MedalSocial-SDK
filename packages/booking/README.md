@@ -81,7 +81,7 @@ its own values in.
 | `contact` | `{ phone: null, address: null, name: '', mapsUrl: null }` | The business's own contact; `mapsUrl` is the booked screen's directions link (`null` searches a map for `address`) |
 | `policy` | `{ freeChangeHours: null }` | A change or cancellation is free until this many hours before; the booked screen and the desktop panel say so |
 | `details` | `{ emailRequired: false }` | `emailRequired`: no booking without an e-mail address, for a business that confirms and reminds by e-mail only. The details step marks the field required and refuses a blank address on submit (`details.email.required`), `canAdvance` holds the step, and `/create` answers 400 `invalidInput` (`contact.email is required`). Give `details.email.help` a sentence that does not call the field optional |
-| `consent` | `{ termsUrl: null, marketing: null }` | The marketing sentence and its version are the site's own |
+| `consent` | `{ termsUrl: null, marketing: null }` | The marketing sentence and its version are the site's own. A site in more languages adds `marketing.translations` (`{ en: { text, version } }`), each with a version of its own; the consent is filed with the sentence the page showed |
 | `screens` | every switch `false` | Opt-in screen features, below; nothing changes for a site that sets none |
 | `storageNamespace` | `medal` | Browser keys are `<ns>:booking:draft`, `<ns>:booking:attempt`, `<ns>:booking:rebook-who` |
 | `ics` | `-//Medal Social//Booking//EN` | Calendar product id and UID domain |

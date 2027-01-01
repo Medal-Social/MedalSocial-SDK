@@ -51,6 +51,7 @@ import type {
 } from '@medalsocial/meda/booking';
 import { type ComponentType, createContext, type ReactNode, useContext, useMemo } from 'react';
 import type { BookingConfig } from '../core/config';
+import { marketingConsent } from '../core/consent';
 import { type BookingKit, createBookingKit } from './kit';
 import type { BookingLabels, BookingLabelsInput } from './labels';
 import { keepSiteAdultWord } from './labels/adult-word';
@@ -260,14 +261,13 @@ function mergedLabels(
   }
   const known = byInner.get(inner ?? NO_LABELS);
   if (known) return known;
+  const consent = marketingConsent(config);
   const merged = {
     ...config.labels,
     ...outer,
     ...inner,
     // The consent sentence is the one recorded with its version, so the box shows it.
-    ...(config.consent.marketing
-      ? { 'details.marketing.text': config.consent.marketing.text }
-      : {}),
+    ...(consent ? { 'details.marketing.text': consent.text } : {}),
   } as BookingLabels;
   keepSiteAdultWord(merged as unknown as Record<string, unknown>, [outer, inner]);
   if (merged['who.heading'] === undefined) {

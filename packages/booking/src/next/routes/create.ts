@@ -13,7 +13,7 @@ import { MedalApiError } from '@medalsocial/sdk';
 import { after, NextResponse } from 'next/server';
 import { adClickOf } from '../../core/ad-click';
 import { adSourceOf } from '../../core/ad-source';
-import { marketingConsent } from '../../core/consent';
+import { shownMarketingConsent } from '../../core/consent';
 import { customerLocaleOf } from '../../core/customer-locale';
 import { isEmailAddress } from '../../core/email';
 import type { BookingSlotDto } from '../../core/types';
@@ -55,6 +55,8 @@ interface CreateRequest {
   notes?: unknown;
   consentTerms?: unknown;
   consentMarketing?: unknown;
+  /** The version of the marketing sentence the page showed. */
+  consentVersion?: unknown;
   /**
    * Half of the idempotency key — the wizard's half. Minted once when «Bekreft»
    * comes up and resent unchanged on every retry of the same submission; see
@@ -423,9 +425,11 @@ async function idempotencyKeyFor(
 async function recordMarketingConsent(
   rt: BookingRuntime,
   email: string | undefined,
-  granted: unknown
+  granted: unknown,
+  version: unknown,
+  bookingIds: readonly string[]
 ): Promise<void> {
-  const consent = marketingConsent(rt.config);
+  const consent = shownMarketingConsent(rt.config, version);
   // No marketing box on this site: nothing anybody ticked, nothing to file.
   if (granted !== true || email === undefined || consent === null) return;
   try {
@@ -434,11 +438,19 @@ async function recordMarketingConsent(
       consent_type: 'marketing_email',
       granted: true,
       source: consent.source,
-      // The sentence that was actually on the screen, so what they agreed to is
+      // The sentence that was on the screen (or the warning above), so what they agreed to is
       // recoverable years later rather than inferred from a boolean.
       consent_text: consent.text,
       version: consent.version,
     });
+    // A page left open over a rewording: the record names a sentence they did
+    // not see, so leave a trace to find it by. Client input, hence the cap.
+    if (typeof version === 'string' && version !== consent.version) {
+      rt.logger.warn(
+        { bookingIds, shownVersion: version.slice(0, 64), filedVersion: consent.version },
+        'Marketing consent filed under another version than the page showed'
+      );
+    }
   } catch (error) {
     rt.logger.warn({ err: error }, 'Marketing consent was not recorded');
   }
@@ -635,7 +647,9 @@ export async function createRoute(rt: BookingRuntime, request: Request): Promise
       recordMarketingConsent(
         rt,
         mapped.body.contact.email,
-        (parsed as CreateRequest).consentMarketing
+        (parsed as CreateRequest).consentMarketing,
+        (parsed as CreateRequest).consentVersion,
+        booked.map((booking) => booking.id)
       )
     );
     // Deliberately no start time: the endpoint does not send one back, and the

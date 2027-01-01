@@ -57,6 +57,24 @@ describe('resolveBookingConfig', () => {
     expect(config.portal.returnPaths.exact).toEqual(['/book']);
   });
 
+  it('takes the marketing sentence in more languages, each with its own version', () => {
+    const marketing = (en: { text: string; version: string }, language = 'en') => ({
+      timeZone: 'Europe/Oslo',
+      consent: {
+        marketing: { text: 'Ja', version: 'nb-1', translations: { [language]: en } },
+      },
+    });
+    const english = { text: 'Yes', version: 'en-1' };
+    expect(resolveBookingConfig(marketing(english)).consent.marketing?.translations).toEqual({
+      en: english,
+    });
+    expect(() => resolveBookingConfig(marketing({ text: 'Yes', version: 'nb-1' }))).toThrow(
+      /version of its own/
+    );
+    // A page looks it up by language, so `en-GB` would never be found.
+    expect(() => resolveBookingConfig(marketing(english, 'en-GB'))).toThrow();
+  });
+
   it('freezes the whole tree', () => {
     expect(Object.isFrozen(PARITY_CONFIG)).toBe(true);
     expect(Object.isFrozen(PARITY_CONFIG.paths)).toBe(true);
