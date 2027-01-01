@@ -93,6 +93,8 @@ Google Ads: pass the wizard `adClick`, a function that answers the click the vis
 
 Which ad a booking came from: pass the wizard `adSource`, a function that answers `{ network: 'google' | 'meta', campaign? }` or `null`, read by your site off its own landing link (`utm_source` and `utm_campaign` of a paid link). It is not a click id and the wizard reads no URL, cookie or storage for it, so it needs no marketing consent and can be answered for every visitor. `POST <api>/create` forwards it to Medal Social as `ad_source`, which counts the booking for that network. A campaign name that is not letters, digits, `-`, `_` and `.` (max 100) is left out. Like the click, it travels with a submission that is sent again.
 
+Your own content on the confirmation: pass the wizard `confirmationExtra`, a function that is called once the booking is confirmed and answers what to draw right under the calendar buttons, for example a link to your app. It gets `{ email }`, the address the visit was booked with. `email` is `null` when none was given and after a page refresh, because the browser never keeps the address, so have words for both.
+
 ### Follow the saved booking horizon
 
 Set `window.followPolicy: true` to use the workspace booking setting instead of a fixed `rangeDays`. The server loads `GET /api/v1/bookings/policy` on each booking-page request; a saved value of 90 includes the last partially bookable date. The API still enforces the exact cutoff. Requests use the existing bounded availability chunks, and cached seeds are separated by saved limit and calendar span. If policy loading fails, the page reports unavailable rather than showing a stale fixed limit. Deploy the policy API before enabling this option on a site.

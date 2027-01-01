@@ -226,7 +226,8 @@ const BUDGETS = [
     // draws the account gate, recap and login row; the alert gets a close button. Measured 34.43 KB.
     // Raised 34.6 → 35.3 KB for the promote review: the details skeleton reserves each guest seat's name and birth-year fields (`restoreGuestsInStorage`, `data-restore-guests`, one hidden fieldset per seat in the server's copy): measured 35.04 KB.
     // Raised 35.3 → 36.3 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`) and the notice for an unanswered visit: measured 36.01 KB.
-    gzipBytes: 36.3 * 1024,
+    // Raised 36.3 → 36.5 KB for the site's own content on the confirmation (`confirmationExtra`) and the address it was booked with: measured 36.30 KB.
+    gzipBytes: 36.5 * 1024,
   },
   {
     // The booking page's own entries, whole: a bundler that keeps a
