@@ -1,5 +1,11 @@
 # @medalsocial/booking
 
+## 0.19.1
+
+### Patch Changes
+
+- [#387](https://github.com/Medal-Social/MedalSocial-SDK/pull/387) [`66d4c2c`](https://github.com/Medal-Social/MedalSocial-SDK/commit/66d4c2c841c36693d4889c8b99185746c9f3c0ca) Thanks [@alioftech](https://github.com/alioftech)! - The notice that an unanswered booking may have gone through is brought into view when it appears. After a reload on a phone it stood above the visible part of the page.
+
 ## 0.19.0
 
 ### Minor Changes
