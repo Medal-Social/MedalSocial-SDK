@@ -1,5 +1,19 @@
 # @medalsocial/sdk
 
+## 1.25.0
+
+### Minor Changes
+
+- [#382](https://github.com/Medal-Social/MedalSocial-SDK/pull/382) [`a90b1e0`](https://github.com/Medal-Social/MedalSocial-SDK/commit/a90b1e0eba29bfc928acc20d1571ed265ae0266f) Thanks [@alioftech](https://github.com/alioftech)! - Hardening for the Vipps login, shared devices and busy sites.
+  
+  - **Vipps login**: `portal.login.vipps.exchange` takes `browser_binding`, the value the login started with, so Medal can hold the grant to the browser that started it. `@medalsocial/booking` sends it. A site on the SDK alone should pass it, and start a new login when its cookie is missing.
+  - **Stored bookings**: the wizard's stored attempt, draft and «book again» name are marked with the account they belong to: the new `BookingGuardian.account`, made from the profile's id, so a new address or phone changes nothing. Another account in the same tab no longer sees or re-sends them; a guest who logs in as the address they booked with still has their confirmation, and logging out or deleting the account in the portal clears them. An unanswered booking whose session ran out waits for the login again instead of being re-sent; where login is optional, the visitor is told it may have gone through (new label `wizard.unanswered`, `restore.unanswered` in `useBooking`). New core export `accountMarker`; `rememberPending`, `rememberConfirmed`, `stashRebookWho` and `takeRebookWho` take an optional account.
+  - **Rate limits**: a site without its own `rateLimit` now gets a limit per visitor and minute on login, create, manage and calendar links (`DEFAULT_RATE_LIMITS`). It works by itself on Cloudflare Workers; anywhere else pass the new `clientIp` option, or a warning at start says there is no limit. `rateLimit: false` turns it off. A site's own `rateLimit` is now also asked with the scopes `portal/login/start`, `portal/vipps/start` and `portal/vipps/return`, and for the login action (`portal/login/verify`) and the manage page (`booking/manage`).
+  - **A refused retry**: a booking retry refused with 429 is no longer read as «not booked»; the attempt is kept and can be sent again.
+  - **E-mail**: an address longer than the 320 characters Medal stores is refused before its shape is checked.
+
+- [#382](https://github.com/Medal-Social/MedalSocial-SDK/pull/382) [`a90b1e0`](https://github.com/Medal-Social/MedalSocial-SDK/commit/a90b1e0eba29bfc928acc20d1571ed265ae0266f) Thanks [@alioftech](https://github.com/alioftech)! - Customers get their e-mails in the language of the page they booked or ordered on. The booking wizard sends its `config.locale` and `Checkout` its `locale`, and the create and place-order routes pass it to Medal Social. A value that is not a language tag is left out and the booking or order goes ahead. In the SDK, `bookings.create`, `bookings.events.register` and `ordering.orders.create` take an optional `locale`. A site with its own strict place-order route needs to accept `locale` in the body.
+
 ## 1.24.0
 
 ### Minor Changes

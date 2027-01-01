@@ -307,9 +307,14 @@ describe('PortalEmailChange', () => {
     await openAndSend();
     await screen.findByLabelText(label('otp.label'));
     await enterCode('123456');
-    fireEvent.click(
-      await screen.findByRole('button', { name: label('emailChange.vippsRelinkButton') })
-    );
+    const reconnect = await screen.findByRole('button', {
+      name: label('emailChange.vippsRelinkButton'),
+    });
+    // The start answers at once. Without an awaited `act` React now and then
+    // never renders the end of the transition here, and the button stays disabled.
+    await act(async () => {
+      fireEvent.click(reconnect);
+    });
     await waitFor(() => expect(startVippsLink).toHaveBeenCalled());
 
     if (outcome === 'login') {

@@ -31,6 +31,7 @@ import { adClickOf, type BookingAdClick } from '../core/ad-click';
 import { adSourceOf, type BookingAdSource } from '../core/ad-source';
 import type { AgeRange } from '../core/age';
 import { ATTEMPT_TTL_MS, type BookingAttempt, type SubmittedVisit } from '../core/attempt-store';
+import { customerLocaleOf } from '../core/customer-locale';
 import { serviceMatches } from '../core/deep-link';
 import { stylistDisplayName } from '../core/display-name';
 import { DRAFT_MAX_AGE_MS, type WizardDraft, type WizardDraftItem } from '../core/draft-store';
@@ -896,16 +897,23 @@ export function useBooking(options: UseBookingOptions) {
   const [slots, setSlots] = useState<Record<string, readonly BookingSlotDto[]>>(
     () => options.seed.slots ?? {}
   );
-  const slotsRef = useRef(slots);
-  slotsRef.current = slots;
-  const slotsThrough = useRef<Record<string, number>>(
+  /**
+   * What each visit's reads have answered so far, for the next read to go on
+   * from. The openings and the date they reach are ONE record: a read that
+   * restarts before React has rendered the last answer would otherwise skip
+   * that range as read, and publish the visit without its openings. Dropping
+   * openings replaces the whole object, so a read still in flight can tell.
+   */
+  const slotsRead = useRef<Record<string, { through: number; slots: readonly BookingSlotDto[] }>>(
     Object.fromEntries(
-      Object.keys(options.seed.slots ?? {}).map((key) => [
+      Object.entries(options.seed.slots ?? {}).map(([key, list]) => [
         key,
-        seedCoversWindow ? toTs : prefetchToTs,
+        { through: seedCoversWindow ? toTs : prefetchToTs, slots: list },
       ])
     )
   );
+  /** The date a visit is read through; a dropped record can precede its render. */
+  const readUntil = (key: string) => slotsRead.current[key]?.through ?? fromTs;
   const [slotsFailed, setSlotsFailed] = useState(false);
   const [resources, setResources] = useState<BookingResourceDto[]>(
     () => options.seed.resources ?? []
@@ -1263,8 +1271,14 @@ export function useBooking(options: UseBookingOptions) {
       if (sent !== undefined) {
         // It keeps its nonce only, as on `accountRequired`: the same parent's
         // resend must meet it.
-        const { adClick, adSource } = sent.submission;
-        kit.attempts.releasePending(stored, adClick ?? null, adSource ?? null, true);
+        const { adClick, adSource, locale } = sent.submission;
+        kit.attempts.releasePending(
+          stored,
+          adClick ?? null,
+          adSource ?? null,
+          true,
+          locale ?? null
+        );
         stored = kit.attempts.readAttempt();
         // Probably the same person, whose session ran out or began between two
         // loads: the same hour with no name on the screen, and the login again
@@ -1473,7 +1487,7 @@ export function useBooking(options: UseBookingOptions) {
   }, [primaryVisit, seededNextAvailable, fetchedNextAvailable]);
 
   const missingKey = basketVisits
-    .filter((key) => !(key in slots) || slotsThrough.current[key] < toTs)
+    .filter((key) => !(key in slots) || readUntil(key) < toTs)
     .join('|');
   /** Bumped to ask for the openings again after a failure. */
   const [slotsAttempt, setSlotsAttempt] = useState(0);
@@ -1500,6 +1514,7 @@ export function useBooking(options: UseBookingOptions) {
     setSlotsFailed(false);
     if (missingKey === '') return;
     const wanted = missingKey.split('|');
+    const reads = slotsRead.current;
     let cancelled = false;
 
     (async () => {
@@ -1509,18 +1524,21 @@ export function useBooking(options: UseBookingOptions) {
         wanted.map(async (key) => {
           // Only selected visits are read beyond the bounded server prefetch.
           // Serial chunks keep one visitor from fanning out a year's work at once.
-          const fetchedSlots: BookingSlotDto[] = [...(slotsRef.current[key] ?? [])];
-          const readFrom = slotsThrough.current[key] ?? fromTs;
+          let fetchedSlots = slotsRead.current[key]?.slots ?? [];
+          const readFrom = readUntil(key);
           for (let start = readFrom; start < toTs && !cancelled; start += chunkMs) {
             const end = Math.min(toTs, start + chunkMs);
             const response = await fetch(`${api}/availability?${windowQuery(key, start, end)}`);
             if (!response.ok) throw new ReadFailure('availability', response.status);
             const body = (await response.json()) as { slots?: BookingSlotDto[] };
-            if (cancelled) return;
-            fetchedSlots.push(...(body.slots ?? []));
+            // Openings dropped since (a taken slot, a new start) must not come
+            // back, and the cleanup below only runs after the next render.
+            if (cancelled || slotsRead.current !== reads) return;
+            const answered = [...fetchedSlots, ...(body.slots ?? [])];
+            fetchedSlots = answered;
             // Publish only the answered range; a later failure keeps these openings.
-            slotsThrough.current[key] = end;
-            setSlots((previous) => ({ ...previous, [key]: [...fetchedSlots] }));
+            reads[key] = { through: end, slots: answered };
+            setSlots((previous) => ({ ...previous, [key]: answered }));
           }
         })
       );
@@ -1794,7 +1812,7 @@ export function useBooking(options: UseBookingOptions) {
     setFetchedSchedule((current) => (current && reread.has(current.key) ? null : current));
     if (clock.dayKey(now) !== clock.dayKey(fromTs)) {
       setSeedRetired(true);
-      slotsThrough.current = {};
+      slotsRead.current = {};
       scheduleProgress.current.clear();
       setSlots({});
       // The stylists are asked again for the new window; until they answer the
@@ -1898,7 +1916,7 @@ export function useBooking(options: UseBookingOptions) {
   const readThrough = Math.min(
     toTs,
     scheduleThrough,
-    ...basketVisits.map((key) => (key in slots ? slotsThrough.current[key] : fromTs))
+    ...basketVisits.map((key) => (key in slots ? readUntil(key) : fromTs))
   );
   // Only answered dates reach the calendar; unrequested dates cannot appear full.
   const visibleDays =
@@ -2076,42 +2094,53 @@ export function useBooking(options: UseBookingOptions) {
     // for the booking that exists.
     const asked = siteAdClick(options.adClick);
     const released = kit.attempts.readAttempt();
-    const adClick =
-      asked !== null && released.adClick !== undefined && released.nonce === body.submissionNonce
-        ? adClickOf(released.adClick)
-        : asked;
+    // Another account's try: its key and what it carried are not this
+    // visitor's, whose visit is one of its own.
+    const same = released.nonce === body.submissionNonce;
+    const theirs =
+      same && !mayOwnRecord(released.owner ?? null, account)
+        ? { nonce: crypto.randomUUID() }
+        : undefined;
+    const again = same && !theirs && released.adClick !== undefined;
+    const adClick = asked !== null && again ? adClickOf(released.adClick) : asked;
     // The ad source has no consent to follow, so the released try's simply
     // stands: the same body under the same nonce. `adClick` is what marks a
     // released record, so one written before `adSource` existed (a deploy
     // between the refusal and the login) reads as a try that carried none.
-    const adSource =
-      released.adClick !== undefined && released.nonce === body.submissionNonce
-        ? adSourceOf(released.adSource)
-        : siteAdSource(options.adSource);
+    const adSource = again ? adSourceOf(released.adSource) : siteAdSource(options.adSource);
+    // The language the visitor reads the page in, for their e-mails. The
+    // released try's stands too, though they may have switched since.
+    const locale = customerLocaleOf(again ? released.locale : config.locale);
     const submitted: BookingSubmission = {
       ...body,
+      ...(theirs && { submissionNonce: theirs.nonce }),
       ...(googleReferral === null ? {} : { googleReferral }),
       ...(adClick === null ? {} : { adClick }),
       ...(adSource === null ? {} : { adSource }),
+      ...(locale === null ? {} : { locale }),
     };
-    await send(submitted, {
-      items: state.items,
-      startTs: state.startTs ?? 0,
-      partyMode: state.partyMode,
-      resourceIds,
-      stylistNames: resourceIds.map((id) => (id === null ? null : resolveStylistName(id))),
-    });
+    await send(
+      submitted,
+      {
+        items: state.items,
+        startTs: state.startTs ?? 0,
+        partyMode: state.partyMode,
+        resourceIds,
+        stylistNames: resourceIds.map((id) => (id === null ? null : resolveStylistName(id))),
+      },
+      { attempt: theirs }
+    );
   }
 
   /** The POST, and everything that can come back from it (also the replay's). */
   async function send(
     submission: BookingSubmission,
     submitted: SubmittedVisit,
-    sendOptions?: { replay?: boolean; pending?: boolean }
+    sendOptions?: { replay?: boolean; pending?: boolean; attempt?: BookingAttempt }
   ) {
     setSubmitting(true);
-    const current = attempt ?? kit.attempts.readAttempt();
-    if (attempt === null) setAttempt(current);
+    const current = sendOptions?.attempt ?? attempt ?? kit.attempts.readAttempt();
+    if (current !== attempt) setAttempt(current);
     // Written before the request leaves: the body must be there if the answer is not.
     kit.attempts.rememberPending(current, { submission, submitted }, account);
     setPendingAttempt({ submission, submitted });
@@ -2157,7 +2186,8 @@ export function useBooking(options: UseBookingOptions) {
               current,
               submission.adClick ?? null,
               submission.adSource ?? null,
-              warned || resent
+              warned || resent,
+              submission.locale ?? null
             );
           } else kit.attempts.clearAttempt(warned);
           setPendingAttempt(null);
@@ -2214,10 +2244,12 @@ export function useBooking(options: UseBookingOptions) {
               ? Math.min(payload.freshSlotsToTs, toTs)
               : toTs;
           const fresh = freshTo > fromTs ? freshSlotsOf(payload?.freshSlots, lost) : {};
+          const kept = { ...slotsRead.current };
           for (const key of lost) {
-            if (key in fresh) slotsThrough.current[key] = freshTo;
-            else delete slotsThrough.current[key];
+            if (key in fresh) kept[key] = { through: freshTo, slots: fresh[key] };
+            else delete kept[key];
           }
+          slotsRead.current = kept;
           setSlots((previous) => {
             const next = { ...previous };
             for (const key of lost) {
@@ -2317,7 +2349,8 @@ export function useBooking(options: UseBookingOptions) {
     setAttempt(kit.attempts.readAttempt());
     setPendingAttempt(null);
     // The openings were read before the booking just made: drop them.
-    slotsThrough.current = {};
+    slotsRead.current = {};
+    setSlotsAttempt((attempt) => attempt + 1);
     scheduleProgress.current.clear();
     setFetchedSchedule(null);
     setSlots({});

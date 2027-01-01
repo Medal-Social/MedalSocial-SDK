@@ -234,6 +234,13 @@ export interface BookingSubmission {
    * Social.
    */
   adSource?: BookingAdSource;
+  /**
+   * The language of the page the visit was booked on (the wizard's
+   * `config.locale`). Part of the submission like the rest, so a resend
+   * carries the same one. The create route forwards it to Medal Social, which
+   * writes the customer's e-mails in it.
+   */
+  locale?: string;
 }
 
 /**

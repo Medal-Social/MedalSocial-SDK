@@ -100,7 +100,8 @@ export interface ConfirmedBooking {
 export interface BookingAttempt {
   nonce: string;
   /**
-   * The account that sent it (`accountMarker`). Absent or `null`: a guest.
+   * The account that sent it (`accountMarker`), kept when it is released.
+   * Absent or `null`: a guest.
    */
   owner?: string | null;
   /**
@@ -111,6 +112,8 @@ export interface BookingAttempt {
   adClick?: BookingAdClick | null;
   /** The ad source a released submission carried, `null` for none. Kept for the same reason. */
   adSource?: BookingAdSource | null;
+  /** The page language a released submission carried, `null` for none. Kept for the same reason. */
+  locale?: string | null;
   /** A released submission may be booked, and the visitor has not closed the notice saying so. */
   unanswered?: true;
   /** Sent, with no answer yet seen. Replayed on the next load. */
@@ -148,7 +151,8 @@ export interface AttemptStore {
     attempt: BookingAttempt,
     adClick?: BookingAdClick | null,
     adSource?: BookingAdSource | null,
-    unanswered?: boolean
+    unanswered?: boolean,
+    locale?: string | null
   ): void;
   /** The visitor closed the notice about an unanswered visit. */
   dismissUnanswered(): void;
@@ -255,22 +259,30 @@ export function createAttemptStore(namespace: string): AttemptStore {
    * somebody else, who is asked again — but an EARLIER try of it may have
    * booked with its answer lost, and the same parent's resend after the login
    * has to derive the same key to meet that booking instead of making another.
-   * The ad click and ad source it carried stay for the same reason: they are
+   * The ad click, ad source and language it carried stay for the same reason: they are
    * part of the body that key was first sent with.
    */
   function releasePending(
     attempt: BookingAttempt,
     adClick: BookingAdClick | null = null,
     adSource: BookingAdSource | null = null,
-    unanswered = false
+    unanswered = false,
+    locale: string | null = null
   ): void {
-    write({ nonce: attempt.nonce, adClick, adSource, ...(unanswered ? notice() : {}) });
+    write({
+      nonce: attempt.nonce,
+      adClick,
+      adSource,
+      locale,
+      ...storedOwner(),
+      ...(unanswered ? { unanswered: true } : {}),
+    });
   }
 
-  /** The «may be booked» flag, with whose visit it is about. */
-  function notice(): Pick<BookingAttempt, 'owner' | 'unanswered'> {
+  /** Whose the stored visit is. */
+  function storedOwner(): Pick<BookingAttempt, 'owner'> {
     const owner = readStored()?.owner;
-    return { ...(owner ? { owner } : {}), unanswered: true };
+    return owner ? { owner } : {};
   }
 
   function dismissUnanswered(): void {
@@ -289,13 +301,13 @@ export function createAttemptStore(namespace: string): AttemptStore {
    */
   function clearAttempt(unanswered = false): void {
     if (typeof window === 'undefined') return;
-    const kept = unanswered ? notice() : null;
+    const kept = unanswered ? storedOwner() : null;
     try {
       window.sessionStorage.removeItem(STORAGE_KEY);
     } catch {
       // Nothing to do, and nothing worth failing a booking over.
     }
-    if (kept !== null) write({ nonce: crypto.randomUUID(), ...kept });
+    if (kept !== null) write({ nonce: crypto.randomUUID(), ...kept, unanswered: true });
   }
 
   return {

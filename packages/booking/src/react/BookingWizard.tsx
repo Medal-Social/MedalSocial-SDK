@@ -196,12 +196,12 @@ const STEPS: readonly WizardStep[] = ['who', 'service', 'when', 'details'];
 const SERVICE_ONWARDS: readonly WizardStep[] = ['service', 'when', 'details'];
 
 /** Smooth, or instant for a visitor who asked for reduced motion. */
-function scrollToTop(target: HTMLElement | null): void {
+function scrollToTop(target: HTMLElement | null, block: ScrollLogicalPosition = 'start'): void {
   if (!target || typeof target.scrollIntoView !== 'function') return;
   const reduced =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block });
 }
 
 /**
@@ -280,6 +280,17 @@ function BookingWizardShell(props: BookingWizardProps) {
     // The heading focused now may be the skeleton's; focus follows the real one.
     focusTimeWhenReady.current = toTimes && !timeStepReady;
   }, [screenKey, restore.restoring, takenSlotTs, timeStepReady, onEvent]);
+
+  /**
+   * The notice that a visit may be booked stands above the step, and a reload
+   * puts the page back where it was — on a phone, far below it. `nearest`
+   * moves nothing when the notice is already on the screen.
+   */
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const noticeShown = restore.unanswered && !restore.restoring;
+  useEffect(() => {
+    if (noticeShown) scrollToTop(noticeRef.current, 'nearest');
+  }, [noticeShown]);
 
   // Back and forward walk the steps (see `useStepHistory`).
   useStepHistory({
@@ -505,9 +516,10 @@ function BookingWizardShell(props: BookingWizardProps) {
 
         {restore.unanswered && (
           <div
+            ref={noticeRef}
             role="alert"
             data-testid="wizard-unanswered"
-            className="flex items-start gap-1 rounded-lg border border-destructive/40 bg-destructive/10 text-sm"
+            className="flex scroll-mt-28 items-start gap-1 rounded-lg border border-destructive/40 bg-destructive/10 text-sm"
           >
             <p className="flex-1 px-5 py-3">{labels['wizard.unanswered']}</p>
             <button

@@ -14,6 +14,7 @@ import { after, NextResponse } from 'next/server';
 import { adClickOf } from '../../core/ad-click';
 import { adSourceOf } from '../../core/ad-source';
 import { marketingConsent } from '../../core/consent';
+import { customerLocaleOf } from '../../core/customer-locale';
 import { isEmailAddress } from '../../core/email';
 import type { BookingSlotDto } from '../../core/types';
 import { visitKeyOfIds } from '../../core/visit';
@@ -85,6 +86,11 @@ interface CreateRequest {
    * Forwarded to Medal Social, and not part of the idempotency key.
    */
   adSource?: unknown;
+  /**
+   * The language of the page the visit was booked on. Forwarded to Medal
+   * Social for the customer's e-mails, and not part of the idempotency key.
+   */
+  locale?: unknown;
 }
 
 /**
@@ -562,11 +568,13 @@ export async function createRoute(rt: BookingRuntime, request: Request): Promise
   // with a 400, and where the visitor came from must never cost the booking.
   const adClick = adClickOf((parsed as CreateRequest).adClick);
   const adSource = adSourceOf((parsed as CreateRequest).adSource);
+  const locale = customerLocaleOf((parsed as CreateRequest).locale);
   mapped.body = {
     ...booking.body,
     ...(googleReferral ? { google_referral: googleReferral } : {}),
     ...(adClick ? { ad_click: adClick } : {}),
     ...(adSource ? { ad_source: adSource } : {}),
+    ...(locale ? { locale } : {}),
   };
 
   try {

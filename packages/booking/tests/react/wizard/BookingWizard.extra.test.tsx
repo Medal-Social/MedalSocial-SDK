@@ -7,7 +7,7 @@
 
 import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode } from 'react';
+import { StrictMode, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const location = vi.hoisted(() => ({ search: '' as string | null }));
@@ -848,6 +848,83 @@ describe('useBooking — the corners', () => {
     }
   );
 
+  it('keeps the first openings of a visit answered just as another visit finishes loading', async () => {
+    // Real scheduling: the first month has to land after the other visit's
+    // commit and before the effect that restarts the reads.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const acting = env.IS_REACT_ACT_ENVIRONMENT;
+    const held = () => {
+      let answer: () => void = () => undefined;
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return { answered, answer };
+    };
+    const firstMonth = held();
+    const otherVisit = held();
+    let otherVisitLanding = false;
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const { pathname, searchParams } = new URL(String(input), 'https://example.test');
+        const small = searchParams.get('service_id') === SMALL.id;
+        const from = Number(searchParams.get('from_ts'));
+        asked.push(pathname);
+        if (!pathname.endsWith('/availability'))
+          return { ok: true, json: async () => ({ days: OPEN_WEEK, resources: [BJARNE] }) };
+        if (small && from === NOW) {
+          await firstMonth.answered;
+          return { ok: true, json: async () => ({ slots: [slot(2, 13, BJARNE.id)] }) };
+        }
+        if (!small) await otherVisit.answered;
+        // The next month takes its time, so the restarted read has to ask for it.
+        else await new Promise((resolve) => setTimeout(resolve, 20));
+        return { ok: true, json: async () => ({ slots: [] }) };
+      })
+    );
+    const { result } = renderHook(() => {
+      const booking = useBooking(
+        options({
+          seed: {
+            services: [KIDS, SMALL],
+            resources: [BJARNE],
+            fromTs: NOW,
+            toTs: NOW + 31 * 86400000,
+            maxAdvanceDays: 60,
+            slots: { [KIDS.id]: [{ startTs: osloTs(2, 13, 30), resourceId: BJARNE.id }] },
+            schedules: { [KIDS.id]: OPEN_WEEK },
+          },
+        })
+      );
+      useLayoutEffect(() => {
+        if (otherVisitLanding) firstMonth.answer();
+      });
+      return booking;
+    });
+    act(() => result.current.people.choosePeople([{ key: 'g1' }, { key: 'g2' }], true));
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      result.current.pickServiceFor(0, SMALL);
+      result.current.pickServiceFor(1, KIDS);
+      await vi.waitFor(() => {
+        expect(asked.filter((path) => path.endsWith('/availability'))).toHaveLength(2);
+        expect(result.current.schedule.openDays).not.toBeNull();
+        expect(result.current.catalogue.resources).toHaveLength(1);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      otherVisitLanding = true;
+      otherVisit.answer();
+      await vi.waitFor(() => {
+        expect(result.current.slots.ready).toBe(true);
+        expect(result.current.slots.loadingMore).toBe(false);
+      });
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = acting;
+    }
+    expect(result.current.slots.party.map((opening) => opening.startTs)).toEqual([osloTs(2, 13)]);
+  });
+
   it('stops at a failed next-free chunk rather than promising a later first opening', async () => {
     const resourceReads: number[] = [];
     let failing = true;
@@ -1007,6 +1084,89 @@ describe('useBooking — the corners', () => {
       });
       expect(result.current.slots.single).toEqual([]);
       expect(result.current.slots.loadingMore).toBe(false);
+    }
+  );
+
+  it.each([false, true])(
+    'drops a tail answered just as a taken slot clears the openings (fresh prefix: %s)',
+    async (fresh) => {
+      // Real scheduling: the tail has to land after the refusal's commit and
+      // before the effect that cancels the read.
+      const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+      const acting = env.IS_REACT_ACT_ENVIRONMENT;
+      let finish: (value: unknown) => void = () => undefined;
+      const pending = new Promise((resolve) => {
+        finish = resolve;
+      });
+      let held = false;
+      let refused = false;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: unknown) => {
+          const url = new URL(String(input), 'https://example.test');
+          if (url.pathname.endsWith('/create'))
+            return {
+              ok: false,
+              status: 409,
+              json: async () => {
+                refused = true;
+                return {
+                  error: 'slotTaken',
+                  ...(fresh
+                    ? { freshSlots: { [KIDS.id]: [] }, freshSlotsToTs: NOW + 7 * 86400000 }
+                    : {}),
+                };
+              },
+            };
+          if (url.pathname.endsWith('/availability') && !held) {
+            held = true;
+            return pending;
+          }
+          return {
+            ok: true,
+            json: async () => ({ slots: [], resources: [BJARNE], days: OPEN_WEEK }),
+          };
+        })
+      );
+      const { result } = renderHook(() => {
+        const booking = useBooking(
+          options({
+            seed: {
+              services: [KIDS],
+              resources: [BJARNE],
+              fromTs: NOW,
+              toTs: NOW + 31 * 86400000,
+              maxAdvanceDays: 90,
+              slots: { [KIDS.id]: [slot(2, 13, BJARNE.id)] },
+              schedules: { [KIDS.id]: OPEN_WEEK },
+            },
+          })
+        );
+        useLayoutEffect(() => {
+          if (refused) finish({ ok: true, json: async () => ({ slots: [] }) });
+        });
+        return booking;
+      });
+      act(() => result.current.people.choosePeople([{ key: 'g1' }], true));
+      act(() => result.current.pickService(KIDS));
+      act(() => result.current.pickSlot(slot(2, 13, BJARNE.id)));
+      expect(held).toBe(true);
+      env.IS_REACT_ACT_ENVIRONMENT = false;
+      try {
+        await result.current.submit({
+          items: [],
+          contact: { phone: '' },
+          consentTerms: true,
+          consentMarketing: false,
+        });
+        await vi.waitFor(() => {
+          expect(result.current.slots.ready).toBe(true);
+          expect(result.current.slots.loadingMore).toBe(false);
+        });
+      } finally {
+        env.IS_REACT_ACT_ENVIRONMENT = acting;
+      }
+      expect(result.current.slots.single).toEqual([]);
     }
   );
 
@@ -2467,12 +2627,75 @@ describe('a stored visit and who opens the wizard', () => {
       );
     await submit('40000000');
     expect(result.current.state.error).toBe('conflict');
-    expect(attempts.readAttempt()).toEqual({ nonce, adClick: null, adSource: null });
+    expect(attempts.readAttempt()).toEqual({
+      nonce,
+      adClick: null,
+      adSource: null,
+      locale: 'nb-NO',
+    });
     await submit('40000001');
     expect(bodies).toEqual([
       expect.objectContaining({ contact: { phone: '40000000' } }),
       expect.objectContaining({ contact: { phone: '40000001' } }),
     ]);
+  });
+
+  it('sends the page language, and keeps the first one for a try sent again under its nonce', async () => {
+    const { bodies } = stubApi({ create: { status: 429, body: { error: 'rateLimited' } } });
+    const english = await settle({ config: { ...PARITY_CONFIG, locale: 'en-GB' } });
+    const { nonce } = attempts.readAttempt();
+    const submission = { ...PENDING.submission, submissionNonce: nonce };
+    await act(async () => void (await english.current.submit(submission)));
+    expect(attempts.readAttempt()).toMatchObject({ nonce, locale: 'en-GB' });
+
+    // The visitor switches to the Norwegian page before trying again.
+    const norwegian = await settle({ config: { ...PARITY_CONFIG, locale: 'nb-NO' } });
+    await act(async () => void (await norwegian.current.submit(submission)));
+    // Another submission is a visit of its own, in the language it is made in.
+    await act(
+      async () =>
+        void (await norwegian.current.submit({ ...submission, submissionNonce: 'another' }))
+    );
+    expect(bodies.map((body) => (body as { locale?: string }).locale)).toEqual([
+      'en-GB',
+      'en-GB',
+      'nb-NO',
+    ]);
+  });
+
+  it.each([
+    ['another account’s', SOMEBODY, false],
+    ['the visitor’s own', KARI, true],
+    ['a guest’s', null, true],
+  ])('meets %s released try only when it may be theirs', async (_label, owner, met) => {
+    const { bodies } = stubApi();
+    const { nonce } = attempts.readAttempt();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, owner);
+    attempts.releasePending(attempts.readAttempt(), null, { network: 'meta' }, false, 'en-GB');
+    const result = await settle({ guardian: GUARDIAN });
+    const submission = { ...PENDING.submission, submissionNonce: nonce };
+    await act(async () => void (await result.current.submit(submission)));
+
+    const [body] = bodies as Array<Record<string, unknown>>;
+    expect(body.submissionNonce === nonce).toBe(met);
+    expect(body.locale).toBe(met ? 'en-GB' : 'nb-NO');
+    expect(body.adSource).toEqual(met ? { network: 'meta' } : undefined);
+    // What is stored, and what the wizard goes on with, is the try that was sent.
+    expect(attempts.readAttempt()).toMatchObject({ nonce: body.submissionNonce, owner: KARI });
+    expect(result.current.submissionNonce).toBe(body.submissionNonce);
+  });
+
+  it('sends no language for a try released before the wizard sent one', async () => {
+    const { bodies } = stubApi();
+    const { nonce } = attempts.readAttempt();
+    attempts.releasePending(attempts.readAttempt());
+    const result = await settle({});
+    await act(
+      async () =>
+        void (await result.current.submit({ ...PENDING.submission, submissionNonce: nonce }))
+    );
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toHaveProperty('locale');
   });
 
   it('knows an account by its marker, whatever its address and phone are now', async () => {
@@ -2559,6 +2782,7 @@ describe('a stored visit and who opens the wizard', () => {
         nonce,
         adClick: null,
         adSource: null,
+        locale: null,
         unanswered: true,
         ...(owner === null ? {} : { owner }),
       });
@@ -2621,6 +2845,17 @@ describe('a stored visit and who opens the wizard', () => {
     expect(screen.queryByTestId('wizard-unanswered')).toBeNull();
   });
 
+  it('brings that sentence into view: a reload keeps the page where it was, far below it', async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    stubApi();
+    attempts.rememberPending(attempts.readAttempt(), PENDING, null);
+    render(wizard({ guardian: GUARDIAN }));
+    const notice = await screen.findByTestId('wizard-unanswered');
+    // `nearest`: a notice already on the screen moves nothing.
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ behavior: 'smooth', block: 'nearest' });
+    expect(scroll.mock.contexts[0]).toBe(notice);
+  });
+
   it('never re-sends another account’s unanswered visit, and keeps its nonce', async () => {
     const { urls } = stubApi();
     const { nonce } = attempts.readAttempt();
@@ -2632,6 +2867,7 @@ describe('a stored visit and who opens the wizard', () => {
       nonce,
       adClick: null,
       adSource: null,
+      locale: null,
       owner: SOMEBODY,
       unanswered: true,
     });
