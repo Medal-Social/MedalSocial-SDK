@@ -1,5 +1,13 @@
 # @medalsocial/booking
 
+## 0.20.0
+
+### Minor Changes
+
+- [#391](https://github.com/Medal-Social/MedalSocial-SDK/pull/391) [`95dbbce`](https://github.com/Medal-Social/MedalSocial-SDK/commit/95dbbce8ff9caa7adbcda850f929725d55262b85) Thanks [@alioftech](https://github.com/alioftech)! - `BookingWizard` takes `confirmationExtra`, a function that draws the site's own content on the confirmation (a link to an app, for example). It gets the address the visit was booked with, or `null` when none was given or the page was refreshed: the browser never keeps it.
+  
+  Needs `@medalsocial/meda` ^3.24.0 (the `Confirmation` screen's `afterActions`).
+
 ## 0.19.1
 
 ### Patch Changes
