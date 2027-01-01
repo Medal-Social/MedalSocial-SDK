@@ -135,6 +135,17 @@ describe('BookingProvider and useBookingKit', () => {
     expect(first.result.current.kit).toBe(second.result.current.kit);
   });
 
+  it('shows the marketing sentence of the page’s language', () => {
+    const marketing = {
+      text: 'Ja takk.',
+      version: 'nb-1',
+      translations: { en: { text: 'Yes please.', version: 'en-1' } },
+    };
+    const config = { ...PARITY_CONFIG, locale: 'en-GB', consent: { termsUrl: null, marketing } };
+    const { result } = renderHook(() => useBookingKit({ config }));
+    expect(result.current.kit.labels['details.marketing.text']).toBe('Yes please.');
+  });
+
   it('refuses to render without a config', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => renderHook(() => useBookingKit({}))).toThrow(/needs a `config`/);
