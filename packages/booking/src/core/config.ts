@@ -251,7 +251,16 @@ export interface BookingConfig {
   consent: {
     termsUrl: string | null;
     /** `null` = no marketing box. */
-    marketing: { text: string; version: string } | null;
+    marketing: {
+      text: string;
+      version: string;
+      /**
+       * The sentence on pages in another language, by language (`en`). Each
+       * wording has a version of its own, so the filed consent names the one
+       * the customer read.
+       */
+      translations?: Record<string, { text: string; version: string }>;
+    } | null;
   };
   /** Namespaces browser storage keys: `<ns>:booking:draft`, … */
   storageNamespace: string;
@@ -400,6 +409,7 @@ function validLocale(value: string): boolean {
 }
 
 const path = z.string().regex(/^\/[^\s?#]*$/, 'must be a root-relative path');
+const consentWording = z.object({ text: z.string().min(1), version: z.string().min(1) });
 const key = z.string().regex(/^[\w-]{1,64}$/, 'must be 1–64 word characters');
 /** Group keys and `?hvem=` values are matched against a lower-cased query value. */
 const lowerKey = z.string().regex(/^[a-z0-9_-]{1,64}$/, 'must be 1–64 lower-case word characters');
@@ -577,7 +587,15 @@ const schema = z
     }),
     consent: z.object({
       termsUrl: z.string().min(1).nullable(),
-      marketing: z.object({ text: z.string().min(1), version: z.string().min(1) }).nullable(),
+      marketing: consentWording
+        .extend({
+          translations: z.record(z.string().regex(/^[a-z]{2,3}$/), consentWording).optional(),
+        })
+        .refine(({ version, translations }) => {
+          const versions = [version, ...Object.values(translations ?? {}).map((t) => t.version)];
+          return new Set(versions).size === versions.length;
+        }, 'each language needs a version of its own')
+        .nullable(),
     }),
     storageNamespace: key,
     ics: z.object({ prodId: z.string().regex(/^-\/\/.+\/\/.+$/), uidDomain: z.string().min(1) }),

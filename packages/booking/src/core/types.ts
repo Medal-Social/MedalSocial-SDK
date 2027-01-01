@@ -203,6 +203,11 @@ export interface BookingSubmission {
   consentTerms: boolean;
   consentMarketing: boolean;
   /**
+   * The version of the marketing sentence on the screen when the box was
+   * ticked. The create route files that wording; absent when it was not ticked.
+   */
+  consentVersion?: string;
+  /**
    * Identifies the submission *attempt*, not the booking — one value minted
    * when step 4 comes up and resent unchanged on every retry of it.
    *

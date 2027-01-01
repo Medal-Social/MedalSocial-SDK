@@ -31,6 +31,7 @@ import { adClickOf, type BookingAdClick } from '../core/ad-click';
 import { adSourceOf, type BookingAdSource } from '../core/ad-source';
 import type { AgeRange } from '../core/age';
 import { ATTEMPT_TTL_MS, type BookingAttempt, type SubmittedVisit } from '../core/attempt-store';
+import { marketingConsent } from '../core/consent';
 import { customerLocaleOf } from '../core/customer-locale';
 import { serviceMatches } from '../core/deep-link';
 import { stylistDisplayName } from '../core/display-name';
@@ -2116,6 +2117,7 @@ export function useBooking(options: UseBookingOptions) {
     // The language the visitor reads the page in, for their e-mails. The
     // released try's stands too, though they may have switched since.
     const locale = customerLocaleOf(again ? released.locale : config.locale);
+    const consent = marketingConsent(config);
     const submitted: BookingSubmission = {
       ...body,
       ...(theirs && { submissionNonce: theirs.nonce }),
@@ -2123,6 +2125,9 @@ export function useBooking(options: UseBookingOptions) {
       ...(adClick === null ? {} : { adClick }),
       ...(adSource === null ? {} : { adSource }),
       ...(locale === null ? {} : { locale }),
+      // The wording on THIS page, whatever a released try showed: the box was
+      // ticked here. Never part of the booking Medal Social is sent.
+      ...(body.consentMarketing && consent ? { consentVersion: consent.version } : {}),
     };
     await send(
       submitted,
