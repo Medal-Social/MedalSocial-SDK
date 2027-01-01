@@ -152,6 +152,11 @@ export interface BookingConfirmation {
    * saved before it existed: that one keeps the `data:` file.
    */
   calendarPath?: string | null;
+  /**
+   * The address the visit was sent with, in memory only: the browser never
+   * keeps it, so a confirmation read back after a refresh has none.
+   */
+  email?: string | null;
 }
 
 /**
@@ -2298,7 +2303,12 @@ export function useBooking(options: UseBookingOptions) {
       const calendarPath = tokens.every((token): token is string => Boolean(token))
         ? kit.paths.calendarPath(tokens)
         : null;
-      setConfirmed({ bookings: confirmedBookings, submitted, calendarPath });
+      setConfirmed({
+        bookings: confirmedBookings,
+        submitted,
+        calendarPath,
+        email: submission.contact?.email?.trim() || null,
+      });
       setNotice(null);
       // Kept, not cleared, so a refresh cannot take the manage links with it.
       kit.attempts.rememberConfirmed(
