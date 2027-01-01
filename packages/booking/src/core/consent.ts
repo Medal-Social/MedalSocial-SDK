@@ -18,6 +18,10 @@
  * The box is unticked by default wherever it is rendered. A pre-ticked box is
  * not a consent under GDPR, however much traffic it would buy.
  *
+ * A page in another language shows that language's sentence, which is a wording
+ * of its own and so has a version of its own (`translations`). The browser says
+ * which version it drew, and the server files that one.
+ *
  * Deliberately free of React so a `server-only` route can import it.
  */
 
@@ -33,10 +37,38 @@ export interface MarketingConsent {
   source: typeof CONSENT_SOURCE;
 }
 
-/** The site's marketing consent, or `null` when it offers no marketing box. */
-export function marketingConsent(config: Pick<BookingConfig, 'consent'>): MarketingConsent | null {
+const filed = ({ text, version }: { text: string; version: string }): MarketingConsent => ({
+  text,
+  version,
+  source: CONSENT_SOURCE,
+});
+
+/**
+ * The marketing consent a page in `config.locale` shows: its language's own
+ * sentence, else the site's first one. `null` when it offers no marketing box.
+ */
+export function marketingConsent(
+  config: Pick<BookingConfig, 'consent' | 'locale'>
+): MarketingConsent | null {
   const marketing = config.consent.marketing;
-  return marketing === null
-    ? null
-    : { text: marketing.text, version: marketing.version, source: CONSENT_SOURCE };
+  if (marketing === null) return null;
+  const { language } = new Intl.Locale(config.locale);
+  return filed(marketing.translations?.[language] ?? marketing);
+}
+
+/**
+ * The marketing consent to file for a page that showed `version`. A page that
+ * named none, or one this site does not have, gets the site's first sentence:
+ * it is the only one there was before a page could name it.
+ */
+export function shownMarketingConsent(
+  config: Pick<BookingConfig, 'consent'>,
+  version: unknown
+): MarketingConsent | null {
+  const marketing = config.consent.marketing;
+  if (marketing === null) return null;
+  const shown = Object.values(marketing.translations ?? {}).find(
+    (translation) => translation.version === version
+  );
+  return filed(shown ?? marketing);
 }

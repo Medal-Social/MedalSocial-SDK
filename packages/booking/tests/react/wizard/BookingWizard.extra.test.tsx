@@ -2703,6 +2703,33 @@ describe('a stored visit and who opens the wizard', () => {
     expect(result.current.submissionNonce).toBe(body.submissionNonce);
   });
 
+  it('names the marketing sentence on the page it was ticked on, and none when it was not', async () => {
+    const { bodies } = stubApi({ create: { status: 429, body: { error: 'rateLimited' } } });
+    const marketing = {
+      text: 'Ja takk.',
+      version: 'nb-1',
+      translations: { en: { text: 'Yes please.', version: 'en-1' } },
+    };
+    const consent = { ...PARITY_CONFIG.consent, marketing };
+    const { nonce } = attempts.readAttempt();
+    const ticked = { ...PENDING.submission, submissionNonce: nonce, consentMarketing: true };
+    const english = await settle({ config: { ...PARITY_CONFIG, consent, locale: 'en-GB' } });
+    await act(async () => void (await english.current.submit(ticked)));
+    // Switched language and ticked again: the e-mails' language stands, the
+    // wording is the one on this page.
+    const norwegian = await settle({ config: { ...PARITY_CONFIG, consent } });
+    await act(async () => void (await norwegian.current.submit(ticked)));
+    await act(
+      async () => void (await norwegian.current.submit({ ...ticked, consentMarketing: false }))
+    );
+    expect(bodies).toMatchObject([
+      { locale: 'en-GB', consentVersion: 'en-1' },
+      { locale: 'en-GB', consentVersion: 'nb-1' },
+      { locale: 'en-GB' },
+    ]);
+    expect(bodies[2]).not.toHaveProperty('consentVersion');
+  });
+
   it('sends no language for a try released before the wizard sent one', async () => {
     const { bodies } = stubApi();
     const { nonce } = attempts.readAttempt();

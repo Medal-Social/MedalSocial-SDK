@@ -145,7 +145,7 @@ export const WIZARD_LABELS_NB: WizardLabels = {
     'Den du valgte er ikke ledig for denne bestillingen. Vi viser første ledige.',
   'details.error.maxServices': 'Du kan velge opptil {count} tjenester per person.',
   'wizard.unanswered':
-    'Vi fikk ikke svar på den forrige bestillingen, så den kan være registrert. Sjekk e-posten din eller ring oss før du bestiller igjen.',
+    'Vi fikk ikke svar på den forrige bestillingen, så den kan være registrert. Ring oss før du bestiller igjen. Oppga du e-post, kan du også se etter en bekreftelse der.',
   'wizard.signedIn': 'Du er logget inn.',
   'wizard.signedInAs': 'Du er logget inn som {name}.',
   'wizard.account.heading': 'Nesten ferdig',
@@ -199,7 +199,7 @@ export const WIZARD_LABELS_EN: WizardLabels = {
     'The person you chose is not free for this booking. Showing the first available instead.',
   'details.error.maxServices': 'You can choose up to {count} services per person.',
   'wizard.unanswered':
-    'We got no answer to the last booking, so it may have gone through. Check your email or call us before you book again.',
+    'We got no answer to the last booking, so it may have gone through. Call us before you book again. If you gave an email address, you can also look for a confirmation there.',
   'wizard.signedIn': 'You are logged in.',
   'wizard.signedInAs': 'You are logged in as {name}.',
   'wizard.account.heading': 'Almost done',

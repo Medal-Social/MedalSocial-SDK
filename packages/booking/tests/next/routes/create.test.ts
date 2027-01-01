@@ -742,6 +742,34 @@ describe('POST /api/booking/create', () => {
     expect('consentMarketing' in submittedBody()).toBe(false);
   });
 
+  it('files the sentence the page showed, under its own version', async () => {
+    const english = { text: 'Yes please.', version: 'en-1' };
+    const marketing = { text: 'Ja takk.', version: 'nb-1', translations: { en: english } };
+    const bilingual = testRuntime(
+      {
+        medal: { createBooking, recordConsent } as never,
+        catalogue: { expireSlots, cachedAvailability } as never,
+        seed: { expireBookingSeeds } as never,
+        session: { readPortalSession: portal.readPortalSession } as never,
+        portal: { getMe: portal.getMe } as never,
+      },
+      {
+        logger: testLogger(),
+        config: { ...PARITY_CONFIG, consent: { termsUrl: null, marketing } },
+      }
+    );
+    await createRoute(bilingual, optedInRequest({ consentVersion: 'en-1' }));
+    // A page from before it named one showed the site's first sentence.
+    await createRoute(bilingual, optedInRequest());
+
+    expect(vi.mocked(recordConsent).mock.calls.map(([consent]) => consent)).toMatchObject([
+      { consent_text: english.text, version: english.version },
+      { consent_text: marketing.text, version: marketing.version },
+    ]);
+    // Ours alone: Medal Social's create body has no field for it.
+    expect('consentVersion' in submittedBody()).toBe(false);
+  });
+
   it('records nothing until the booking has actually happened', async () => {
     vi.mocked(createBooking).mockRejectedValueOnce(
       new MedalApiError(409, 'CONFLICT', 'SLOT_TAKEN')

@@ -13,7 +13,7 @@ import { MedalApiError } from '@medalsocial/sdk';
 import { after, NextResponse } from 'next/server';
 import { adClickOf } from '../../core/ad-click';
 import { adSourceOf } from '../../core/ad-source';
-import { marketingConsent } from '../../core/consent';
+import { shownMarketingConsent } from '../../core/consent';
 import { customerLocaleOf } from '../../core/customer-locale';
 import { isEmailAddress } from '../../core/email';
 import type { BookingSlotDto } from '../../core/types';
@@ -55,6 +55,8 @@ interface CreateRequest {
   notes?: unknown;
   consentTerms?: unknown;
   consentMarketing?: unknown;
+  /** The version of the marketing sentence the page showed. */
+  consentVersion?: unknown;
   /**
    * Half of the idempotency key — the wizard's half. Minted once when «Bekreft»
    * comes up and resent unchanged on every retry of the same submission; see
@@ -423,9 +425,10 @@ async function idempotencyKeyFor(
 async function recordMarketingConsent(
   rt: BookingRuntime,
   email: string | undefined,
-  granted: unknown
+  granted: unknown,
+  version: unknown
 ): Promise<void> {
-  const consent = marketingConsent(rt.config);
+  const consent = shownMarketingConsent(rt.config, version);
   // No marketing box on this site: nothing anybody ticked, nothing to file.
   if (granted !== true || email === undefined || consent === null) return;
   try {
@@ -635,7 +638,8 @@ export async function createRoute(rt: BookingRuntime, request: Request): Promise
       recordMarketingConsent(
         rt,
         mapped.body.contact.email,
-        (parsed as CreateRequest).consentMarketing
+        (parsed as CreateRequest).consentMarketing,
+        (parsed as CreateRequest).consentVersion
       )
     );
     // Deliberately no start time: the endpoint does not send one back, and the
