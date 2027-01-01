@@ -171,7 +171,8 @@ const BUDGETS = [
     // draws the account gate, recap and login row; the alert gets a close button. Measured 24.26 KB.
     // Raised 24.4 → 24.8 KB for the promote review: the details skeleton reserves each guest seat's name and birth-year fields (`restoreGuestsInStorage`, `data-restore-guests`, one hidden fieldset per seat in the server's copy): measured 24.61 KB.
     // Raised 24.8 → 25.3 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`) and the notice for an unanswered visit: measured 25.03 KB.
-    gzipBytes: 25.3 * 1024,
+    // Raised 25.3 → 25.5 KB to bring the notice for an unanswered visit into view: measured 25.37 KB.
+    gzipBytes: 25.5 * 1024,
   },
   {
     // The same page with the `/core` code it uses. Not in the plan's table:
@@ -410,7 +411,8 @@ const BUDGETS = [
     // draws the account gate, recap and login row; the alert gets a close button. Measured 32.52 KB.
     // Raised 32.7 → 33.1 KB for the promote review: the details skeleton reserves each guest seat's name and birth-year fields (`restoreGuestsInStorage`, `data-restore-guests`, one hidden fieldset per seat in the server's copy): measured 32.95 KB.
     // Raised 33.1 → 33.8 KB for a stored visit, draft and «book again» name held to the account they belong to (`accountMarker`) and the notice for an unanswered visit: measured 33.52 KB.
-    gzipBytes: 33.8 * 1024,
+    // Raised 33.8 → 34.0 KB to bring the notice for an unanswered visit into view: measured 33.81 KB.
+    gzipBytes: 34 * 1024,
   },
 ];
 
