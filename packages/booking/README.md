@@ -28,7 +28,7 @@ to the page that imports it: use `/react/wizard` on a booking page and
 does not matter.
 
 Peer dependencies: `zod` 4, `react`/`react-dom` 19 (for `/react`),
-and optionally `next` ≥ 16.3, `@medalsocial/meda` ^3.15 and `lucide-react` (all
+and optionally `next` ≥ 16.3, `@medalsocial/meda` ^3.24.0 and `lucide-react` (all
 three needed by `/react`).
 
 ## Configuration
@@ -93,7 +93,7 @@ Google Ads: pass the wizard `adClick`, a function that answers the click the vis
 
 Which ad a booking came from: pass the wizard `adSource`, a function that answers `{ network: 'google' | 'meta', campaign? }` or `null`, read by your site off its own landing link (`utm_source` and `utm_campaign` of a paid link). It is not a click id and the wizard reads no URL, cookie or storage for it, so it needs no marketing consent and can be answered for every visitor. `POST <api>/create` forwards it to Medal Social as `ad_source`, which counts the booking for that network. A campaign name that is not letters, digits, `-`, `_` and `.` (max 100) is left out. Like the click, it travels with a submission that is sent again.
 
-Your own content on the confirmation: pass the wizard `confirmationExtra`, a function that is called once the booking is confirmed and answers what to draw right under the calendar buttons, for example a link to your app. It gets `{ email }`, the address the visit was booked with. `email` is `null` when none was given and after a page refresh, because the browser never keeps the address, so have words for both.
+Your own content on the confirmation: pass the wizard `confirmationExtra`, a function that is called once the booking is confirmed and answers what to draw right under the calendar buttons, for example a link to your app. It gets `{ email }`, the address the visit was booked with. `email` is `null` when none was given and after a page refresh, because the browser never keeps the address, so have words for both. Needs `@medalsocial/meda` ^3.24.0.
 
 ### Follow the saved booking horizon
 
@@ -103,7 +103,7 @@ Policy-following pages prefetch at most 31 calendar days. Prefetched openings ar
 
 ### Opt-in screens (`screens`)
 
-Each switch turns on one screen feature (needs `@medalsocial/meda` ^3.15, the peer range). The
+Each switch turns on one screen feature (needs `@medalsocial/meda` ^3.24.0, the peer range). The
 built-in packs carry their words; override them with `labels`.
 
 | Switch | What the parent sees |
