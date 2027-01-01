@@ -431,13 +431,21 @@ async function recordMarketingConsent(
   const consent = shownMarketingConsent(rt.config, version);
   // No marketing box on this site: nothing anybody ticked, nothing to file.
   if (granted !== true || email === undefined || consent === null) return;
+  // A page left open over a rewording: the record names a sentence they did not
+  // see, so leave a trace to find it by. Client input, hence the cap.
+  if (typeof version === 'string' && version !== consent.version) {
+    rt.logger.warn(
+      { shownVersion: version.slice(0, 64), filedVersion: consent.version },
+      'Marketing consent filed under another version than the page showed'
+    );
+  }
   try {
     await rt.medal.recordConsent({
       email,
       consent_type: 'marketing_email',
       granted: true,
       source: consent.source,
-      // The sentence that was actually on the screen, so what they agreed to is
+      // The sentence that was on the screen (or the warning above), so what they agreed to is
       // recoverable years later rather than inferred from a boolean.
       consent_text: consent.text,
       version: consent.version,

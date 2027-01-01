@@ -42,6 +42,17 @@ describe('a marketing consent in more languages', () => {
     });
   });
 
+  it.each(['nb-NO', 'no', 'nn-NO'])(
+    'reads %s as Norwegian on a site that starts in English',
+    (locale) => {
+      const nb = { text: 'Send meg tilbud.', version: 'nb-1' };
+      const marketing = { text: 'Send me offers.', version: 'en-1', translations: { nb } };
+      expect(marketingConsent({ locale, consent: { termsUrl: null, marketing } })).toMatchObject(
+        nb
+      );
+    }
+  );
+
   it.each([
     ['en-1', 'Send me offers.'],
     ['nb-1', 'Send meg tilbud.'],

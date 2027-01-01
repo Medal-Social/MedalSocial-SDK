@@ -744,6 +744,7 @@ describe('POST /api/booking/create', () => {
 
   it('files the sentence the page showed, under its own version', async () => {
     const english = { text: 'Yes please.', version: 'en-1' };
+    const logger = testLogger();
     const marketing = { text: 'Ja takk.', version: 'nb-1', translations: { en: english } };
     const bilingual = testRuntime(
       {
@@ -754,16 +755,25 @@ describe('POST /api/booking/create', () => {
         portal: { getMe: portal.getMe } as never,
       },
       {
-        logger: testLogger(),
+        logger,
         config: { ...PARITY_CONFIG, consent: { termsUrl: null, marketing } },
       }
     );
     await createRoute(bilingual, optedInRequest({ consentVersion: 'en-1' }));
     // A page from before it named one showed the site's first sentence.
     await createRoute(bilingual, optedInRequest());
+    expect(logger.warn).not.toHaveBeenCalled();
+    // One left open over a rewording names a version that is gone: same
+    // sentence, and a line in the log to find the record by.
+    await createRoute(bilingual, optedInRequest({ consentVersion: 'en-0' }));
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      { shownVersion: 'en-0', filedVersion: 'nb-1' },
+      expect.any(String)
+    );
 
     expect(vi.mocked(recordConsent).mock.calls.map(([consent]) => consent)).toMatchObject([
       { consent_text: english.text, version: english.version },
+      { consent_text: marketing.text, version: marketing.version },
       { consent_text: marketing.text, version: marketing.version },
     ]);
     // Ours alone: Medal Social's create body has no field for it.

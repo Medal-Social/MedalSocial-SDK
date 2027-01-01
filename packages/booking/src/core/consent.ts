@@ -43,6 +43,9 @@ const filed = ({ text, version }: { text: string; version: string }): MarketingC
   source: CONSENT_SOURCE,
 });
 
+/** One language under three tags, as `labelPackFor` reads them. */
+const NORWEGIAN = ['nb', 'no', 'nn'];
+
 /**
  * The marketing consent a page in `config.locale` shows: its language's own
  * sentence, else the site's first one. `null` when it offers no marketing box.
@@ -53,7 +56,9 @@ export function marketingConsent(
   const marketing = config.consent.marketing;
   if (marketing === null) return null;
   const { language } = new Intl.Locale(config.locale);
-  return filed(marketing.translations?.[language] ?? marketing);
+  const tags = NORWEGIAN.includes(language) ? [language, ...NORWEGIAN] : [language];
+  const own = tags.map((tag) => marketing.translations?.[tag]).find(Boolean);
+  return filed(own ?? marketing);
 }
 
 /**
