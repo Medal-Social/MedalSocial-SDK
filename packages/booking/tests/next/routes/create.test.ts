@@ -767,7 +767,7 @@ describe('POST /api/booking/create', () => {
     // sentence, and a line in the log to find the record by.
     await createRoute(bilingual, optedInRequest({ consentVersion: 'en-0' }));
     expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-      { shownVersion: 'en-0', filedVersion: 'nb-1' },
+      { bookingIds: [expect.any(String)], shownVersion: 'en-0', filedVersion: 'nb-1' },
       expect.any(String)
     );
 

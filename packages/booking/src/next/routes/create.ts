@@ -426,19 +426,12 @@ async function recordMarketingConsent(
   rt: BookingRuntime,
   email: string | undefined,
   granted: unknown,
-  version: unknown
+  version: unknown,
+  bookingIds: readonly string[]
 ): Promise<void> {
   const consent = shownMarketingConsent(rt.config, version);
   // No marketing box on this site: nothing anybody ticked, nothing to file.
   if (granted !== true || email === undefined || consent === null) return;
-  // A page left open over a rewording: the record names a sentence they did not
-  // see, so leave a trace to find it by. Client input, hence the cap.
-  if (typeof version === 'string' && version !== consent.version) {
-    rt.logger.warn(
-      { shownVersion: version.slice(0, 64), filedVersion: consent.version },
-      'Marketing consent filed under another version than the page showed'
-    );
-  }
   try {
     await rt.medal.recordConsent({
       email,
@@ -450,6 +443,14 @@ async function recordMarketingConsent(
       consent_text: consent.text,
       version: consent.version,
     });
+    // A page left open over a rewording: the record names a sentence they did
+    // not see, so leave a trace to find it by. Client input, hence the cap.
+    if (typeof version === 'string' && version !== consent.version) {
+      rt.logger.warn(
+        { bookingIds, shownVersion: version.slice(0, 64), filedVersion: consent.version },
+        'Marketing consent filed under another version than the page showed'
+      );
+    }
   } catch (error) {
     rt.logger.warn({ err: error }, 'Marketing consent was not recorded');
   }
@@ -647,7 +648,8 @@ export async function createRoute(rt: BookingRuntime, request: Request): Promise
         rt,
         mapped.body.contact.email,
         (parsed as CreateRequest).consentMarketing,
-        (parsed as CreateRequest).consentVersion
+        (parsed as CreateRequest).consentVersion,
+        booked.map((booking) => booking.id)
       )
     );
     // Deliberately no start time: the endpoint does not send one back, and the

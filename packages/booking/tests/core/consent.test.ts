@@ -53,6 +53,14 @@ describe('a marketing consent in more languages', () => {
     }
   );
 
+  it('never shows Bokmål readers a Nynorsk sentence', () => {
+    const nn = { text: 'Send meg tilbod.', version: 'nn-1' };
+    const marketing = { text: 'Send meg tilbud.', version: 'nb-1', translations: { nn } };
+    const shown = (locale: string) =>
+      marketingConsent({ locale, consent: { termsUrl: null, marketing } })?.version;
+    expect([shown('nb-NO'), shown('no'), shown('nn-NO')]).toEqual(['nb-1', 'nb-1', 'nn-1']);
+  });
+
   it.each([
     ['en-1', 'Send me offers.'],
     ['nb-1', 'Send meg tilbud.'],

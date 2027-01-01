@@ -43,7 +43,8 @@ const filed = ({ text, version }: { text: string; version: string }): MarketingC
   source: CONSENT_SOURCE,
 });
 
-/** One language under three tags, as `labelPackFor` reads them. */
+/** One language under three tags, as `labelPackFor` reads them. Nynorsk may read
+ * the Bokmål sentence; never the other way around. */
 const NORWEGIAN = ['nb', 'no', 'nn'];
 
 /**
@@ -56,7 +57,7 @@ export function marketingConsent(
   const marketing = config.consent.marketing;
   if (marketing === null) return null;
   const { language } = new Intl.Locale(config.locale);
-  const tags = NORWEGIAN.includes(language) ? [language, ...NORWEGIAN] : [language];
+  const tags = NORWEGIAN.includes(language) ? [language, 'nb', 'no'] : [language];
   const own = tags.map((tag) => marketing.translations?.[tag]).find(Boolean);
   return filed(own ?? marketing);
 }
